@@ -287,7 +287,7 @@ async function sameLoadSet(previous: LedgerSnapshot["files"], currentLoaded: str
   return previousNames.length === current.length && previousNames.every((file, index) => file === current[index]);
 }
 
-async function acquireLedgerLock(lockPath: string) {
+export async function acquireLedgerLock(lockPath: string) {
   try {
     return await open(lockPath, "wx", 0o600);
   } catch (error) {
@@ -307,7 +307,7 @@ async function readExisting(targetPath: string, createsFile: boolean): Promise<s
   }
 }
 
-async function writeReplacement(replacement: string, content: string, mode: number): Promise<void> {
+export async function writeReplacement(replacement: string, content: string | Uint8Array, mode: number): Promise<void> {
   let handle;
   try {
     handle = await open(replacement, "wx", mode);
@@ -336,7 +336,7 @@ function appendText(existing: string | undefined, text: string): string {
 }
 
 /** 发布成功后同步父目录；平台不支持目录同步时尽力而为，真实失败返回不确定写入。 */
-async function syncDirectory(directory: string): Promise<void> {
+export async function syncDirectory(directory: string): Promise<void> {
   if (injectedFault("FSYNC_PARENT")) throw new Error("fsync parent fault");
   let handle;
   try {
@@ -352,9 +352,10 @@ async function syncDirectory(directory: string): Promise<void> {
 
 /**
  * 测试专用故障注入钩子：仅当对应 MONEYPAL_FAULT_* 环境变量为 1 时生效，
- * 用于故障注入测试（发布失败、目录同步失败、锁清理失败）；生产环境保持为假。
+ * 用于故障注入测试（发布失败、目录同步失败、锁清理失败、退款关联部分发布）；
+ * 生产环境保持为假。写入路径的故障注入统一经此读取，不内联环境变量判断。
  */
-function injectedFault(name: string): boolean {
+export function injectedFault(name: string): boolean {
   return process.env[`MONEYPAL_FAULT_${name}`] === "1";
 }
 

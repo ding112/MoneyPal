@@ -87,6 +87,16 @@
                 name: '@deepseek-ai/dsh-tool-subagent-control'
               - id: tool-subagent-list-agents
                 name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+                # 新版控制插件已包含 list_agents，并移除了这个旧入口。
+                disabled: !!js >-
+                  (() => {
+                    try {
+                      process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents')
+                      return false
+                    } catch {
+                      return true
+                    }
+                  })()
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:

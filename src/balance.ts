@@ -7,7 +7,12 @@ export { dayAfter };
 
 export interface BalanceAccount { account: string; amounts: MoneyAmount[]; }
 export interface BalanceGroup { accounts: BalanceAccount[]; totals: MoneyAmount[]; }
-export interface BalanceSnapshot { asOf: string; assets: BalanceGroup; liabilities: BalanceGroup; }
+export interface BalanceSnapshot {
+  asOf: string;
+  assets: BalanceGroup;
+  liabilities: BalanceGroup;
+  accountTypes?: BalanceResult["accountTypes"];
+}
 
 /** 将账本引擎的稳定余额 DTO 收敛为抽屉所需的两个根账户分组。 */
 export async function readBalanceSnapshot(workspace: string, asOf: string, signal?: AbortSignal): Promise<BalanceSnapshot> {
@@ -17,7 +22,7 @@ export async function readBalanceSnapshot(workspace: string, asOf: string, signa
   } catch {
     throw new FinanceError("journal_invalid", "余额日期必须使用 YYYY-MM-DD 格式。");
   }
-  const balance = await createLedgerEngine({ ledgerWorkspace: workspace }).getBalance({ end }, signal);
+  const balance = await createLedgerEngine({ ledgerWorkspace: workspace }).getBalance({ end, includeAccountTypes: true }, signal);
   return snapshotFromBalance(asOf, balance);
 }
 
@@ -25,20 +30,21 @@ export async function readBalanceSnapshot(workspace: string, asOf: string, signa
 export function snapshotFromBalance(asOf: string, balance: BalanceResult): BalanceSnapshot {
   return {
     asOf,
-    assets: group(balance.accounts, "Assets"),
-    liabilities: group(balance.accounts, "Liabilities"),
+    assets: group(balance.accounts, balance.accountTypes?.assets ?? "Assets"),
+    liabilities: group(balance.accounts, balance.accountTypes?.liabilities ?? "Liabilities"),
+    ...(balance.accountTypes ? { accountTypes: balance.accountTypes } : {}),
   };
 }
 
-function group(rows: AccountAmounts[], root: "Assets" | "Liabilities"): BalanceGroup {
+function group(rows: AccountAmounts[], root: string): BalanceGroup {
   const accounts = rows
     .filter((row) => row.account === root || row.account.startsWith(`${root}:`))
     .map((row) => ({ account: row.account, amounts: row.amounts }))
     .sort((left, right) => left.account < right.account ? -1 : left.account > right.account ? 1 : 0);
-  return { accounts, totals: sum(accounts.flatMap((account) => account.amounts)) };
+  return { accounts, totals: sumLedgerAmounts(accounts.flatMap((account) => account.amounts)) };
 }
 
-function sum(amounts: MoneyAmount[]): MoneyAmount[] {
+export function sumLedgerAmounts(amounts: readonly MoneyAmount[]): MoneyAmount[] {
   const totals = new Map<string, { mantissa: bigint; places: number }>();
   for (const amount of amounts) {
     const parsed = decimalParts(amount.quantity);

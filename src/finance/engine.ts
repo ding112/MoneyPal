@@ -1,24 +1,29 @@
+import type { LedgerTransactionsPage, LedgerTransactionsQuery } from "../transactions.js";
 import { access } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join, resolve } from "node:path";
-import type { AccountQuery, DateRange, LedgerEngine, RegisterQuery } from "./types.js";
+import type { BalanceQuery, DateRange, LedgerEngine, MonthlySpendPeriod, MonthlySpendQuery, MonthlySpendSummary, PendingRefundPage, PendingRefundPageQuery, RefundPreviewQuery, RegisterQuery } from "./types.js";
 import { runtimeInvocation, type RuntimeInvocationOptions } from "./invocation.js";
-import { FinanceError } from "./errors.js";
+import { FinanceError, type FinanceErrorCode } from "./errors.js";
 import { atLeastVersion, compareVersion, versionParts } from "./version.js";
 import { acquireManagedRuntimeLease, type ManagedRuntimeLocks } from "./runtime.js";
 import type { ValidationDiagnostic } from "./errors.js";
 
 export interface LedgerEngineOptions extends RuntimeInvocationOptions { ledgerWorkspace: string; }
 export interface BridgeProcessOptions { pythonExecutable: string; operationTimeoutMs: number; maxResultBytes: number; managedRuntimeLocks?: ManagedRuntimeLocks; }
-type BridgeOperation = "validate" | "list_accounts" | "register" | "balance" | "income_statement" | "balance_sheet" | "preview" | "validate_candidates";
+type BridgeOperation = "validate" | "list_accounts" | "register" | "transactions_page" | "balance" | "monthly_spend" | "refund_preview" | "refund_association" | "validate_refund_files" | "income_statement" | "balance_sheet" | "preview" | "validate_candidates" | "takeover_write_lock";
 interface RuntimeVersions { python: string; beancount: string; beanquery: string; }
 const MINIMUM_RUNTIME: RuntimeVersions = { python: "3.11", beancount: "3.2.3", beanquery: "0.2.0" };
 const TESTED_RUNTIME: RuntimeVersions = { python: "3.14", beancount: "3.2.3", beanquery: "0.2.0" };
 let warnedAboutUntestedRuntime = false;
 
 /** 领域 facade：每次方法调用都只启动一个隔离 Python bridge。 */
-export function createLedgerEngine(options: LedgerEngineOptions): LedgerEngine {
+export function createLedgerEngine(options: LedgerEngineOptions): LedgerEngine & {
+  getMonthlySpendSummary(query: MonthlySpendPeriod, signal?: AbortSignal): Promise<MonthlySpendSummary>;
+  getPendingRefundPage(query: PendingRefundPageQuery, signal?: AbortSignal): Promise<PendingRefundPage>;
+  queryTransactionsPage(query: LedgerTransactionsQuery, signal?: AbortSignal): Promise<LedgerTransactionsPage>;
+} {
   const workspace = requireWorkspace(options.ledgerWorkspace);
   const processOptions = runtimeInvocation(options);
   const invoke = async <T>(operation: BridgeOperation, payload: Record<string, unknown>, signal?: AbortSignal): Promise<T> => {
@@ -29,7 +34,14 @@ export function createLedgerEngine(options: LedgerEngineOptions): LedgerEngine {
     validateJournal: async (signal) => invoke("validate", {}, signal),
     listAccounts: async (signal) => invoke("list_accounts", {}, signal),
     queryRegister: (query: RegisterQuery = {}, signal) => invoke("register", { ...query }, signal),
-    getBalance: (query: AccountQuery = {}, signal) => invoke("balance", { ...query }, signal),
+    queryTransactionsPage: (query: LedgerTransactionsQuery, signal) => invoke("transactions_page", { ...query }, signal),
+    getRefundPreview: (query: RefundPreviewQuery, signal) => invoke("refund_preview", {
+      asOf: query.asOf, refundId: query.refundId, purchaseId: query.purchaseId, allocations: query.allocations,
+    }, signal),
+    getMonthlySpend: (query: MonthlySpendQuery, signal) => invoke("monthly_spend", { asOf: query.asOf, month: query.month, periodEnd: query.periodEnd, detail: query.detail }, signal),
+    getMonthlySpendSummary: ({ asOf, month, periodEnd }, signal) => invoke("monthly_spend", { asOf, month, periodEnd, summary: true }, signal),
+    getPendingRefundPage: ({ asOf, month, periodEnd, page }, signal) => invoke("monthly_spend", { asOf, month, periodEnd, pendingRefundPage: page }, signal),
+    getBalance: (query: BalanceQuery = {}, signal) => invoke("balance", { ...query }, signal),
     getIncomeStatement: (range: DateRange = {}, signal) => invoke("income_statement", { ...range }, signal),
     getBalanceSheet: (range: DateRange = {}, signal) => invoke("balance_sheet", { ...range }, signal),
   };
@@ -37,6 +49,17 @@ export function createLedgerEngine(options: LedgerEngineOptions): LedgerEngine {
 
 function requireWorkspace(value: string): string { if (typeof value !== "string" || !value.trim()) throw new FinanceError("invalid_workspace", "无法取得调用所属的账本工作区；请在账本会话中重试。"); return resolve(value); }
 async function assertMainLedger(workspace: string): Promise<void> { try { await access(join(workspace, "default", "main.beancount")); } catch { throw new FinanceError("invalid_ledger_layout", "账本工作区必须包含 default/main.beancount；请先执行 init。"); } }
+
+/** bridge 明确返回的错误码白名单：原样转发给调用方（diagnostics 一并携带）；
+ * 其余一律收敛为 internal_error，不向外暴露账本细节。 */
+const BRIDGE_ERROR_CODES: ReadonlySet<FinanceErrorCode> = new Set([
+  "invalid_ledger_layout", "journal_invalid", "invalid_transaction_batch", "undeclared_account",
+  "invalid_request", "preview_stale", "write_outcome_uncertain",
+]);
+
+function isBridgeErrorCode(value: unknown): value is FinanceErrorCode {
+  return typeof value === "string" && BRIDGE_ERROR_CODES.has(value as FinanceErrorCode);
+}
 
 /** 生产 adapter 的内部进程 seam；不经包根导出。 */
 export async function runBridge<T>(options: BridgeProcessOptions, operation: BridgeOperation, payload: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
@@ -67,8 +90,9 @@ export async function runBridge<T>(options: BridgeProcessOptions, operation: Bri
         if (!validRuntime(envelope.runtime)) throw new Error();
         verifyRuntime(envelope.runtime);
         if (envelope.ok === true) return resolvePromise(envelope.result as T);
-        if (envelope.error?.code === "invalid_ledger_layout" || envelope.error?.code === "journal_invalid" || envelope.error?.code === "invalid_transaction_batch" || envelope.error?.code === "undeclared_account" || envelope.error?.code === "invalid_request") {
-          return rejectPromise(new FinanceError(envelope.error.code, safeMessage(envelope.error.code), readDiagnostics(envelope.error.diagnostics)));
+        const bridgeError = envelope.error;
+        if (bridgeError && isBridgeErrorCode(bridgeError.code)) {
+          return rejectPromise(new FinanceError(bridgeError.code, safeMessage(bridgeError.code), readDiagnostics(bridgeError.diagnostics)));
         }
         rejectPromise(new FinanceError("internal_error", "账本操作未能完成；请检查账本和运行时后重试。"));
       } catch (error) {
@@ -107,7 +131,7 @@ function aboveTestedPython(actual: string): boolean {
   return major > testedMajor || (major === testedMajor && minor > testedMinor);
 }
 
-function safeMessage(code: string): string { return ({ invalid_ledger_layout: "账本布局不符合 MoneyPal 的 Beancount 约束；请修复后重试。", journal_invalid: "正式账本未通过 Beancount 校验；请修复后重试。", invalid_transaction_batch: "候选交易批次未通过 Beancount 校验；请修复后重新预览。", undeclared_account: "候选交易使用了未声明账户；请先进行账本维护。", invalid_request: "日期参数不是合法的 YYYY-MM-DD 绝对日期。" } as Record<string, string>)[code]!; }
+function safeMessage(code: string): string { return ({ invalid_ledger_layout: "账本布局不符合 MoneyPal 的 Beancount 约束；请修复后重试。", journal_invalid: "正式账本未通过 Beancount 校验；请修复后重试。", invalid_transaction_batch: "候选交易批次未通过 Beancount 校验；请修复后重新预览。", undeclared_account: "候选交易使用了未声明账户；请先进行账本维护。", preview_stale: "账本或退款归属已变化，请重新读取并生成预览。", write_outcome_uncertain: "发现尚未完成的退款关联。请在同一账本的 MoneyPal 会话中确认恢复，再重读账本。", invalid_request: "日期参数不是合法的 YYYY-MM-DD 绝对日期。" } as Record<string, string>)[code]!; }
 
 function readDiagnostics(value: unknown): ValidationDiagnostic[] | undefined {
   if (!Array.isArray(value)) return undefined;
