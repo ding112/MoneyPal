@@ -1,3 +1,4 @@
+import { registerRefundCommand } from "./refund-command.js";
 import {
   errorResponse,
   INITIALIZE_LEDGER_OUTPUT_SCHEMA,
@@ -15,8 +16,8 @@ import { initializeLedger, planLedgerInitialization } from "./init-ledger.js";
 
 type ToolArguments = Record<string, unknown>;
 
-interface DshExecution {
-  agent?: { session?: { header?: { cwd?: unknown; parentSession?: unknown } } };
+export interface DshExecution {
+  agent?: { session?: { header?: { cwd?: unknown; parentSession?: unknown; origin?: unknown; agentPreset?: unknown } } };
   signal: AbortSignal;
 }
 
@@ -30,7 +31,8 @@ interface DshTool {
   execute(args: ToolArguments, execution: DshExecution): Promise<unknown>;
 }
 
-interface DshContext {
+export interface DshContext {
+  get?(service: string): unknown;
   tools: { register(tool: DshTool): unknown };
   systemPrompt: {
     section(section: { name: string; order: number; text: string | (() => string) }): () => void;
@@ -68,6 +70,7 @@ export function apply(ctx: DshContext): void {
   }
   registerWrite(ctx);
   registerLedgerInitialization(ctx);
+  registerRefundCommand(ctx);
 }
 
 function registerLedgerEngine(

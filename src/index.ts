@@ -8,6 +8,8 @@ export { FinanceError } from "./finance/errors.js";
 export { inspectRuntime, setupRuntime } from "./finance/runtime.js";
 export { readBalanceSnapshot } from "./balance.js";
 export type { BalanceAccount, BalanceGroup, BalanceSnapshot } from "./balance.js";
+export { readLedgerTransactions } from "./transactions.js";
+export type { LedgerTransactionsPage } from "./transactions.js";
 export type {
   AccountQuery,
   DateRange,

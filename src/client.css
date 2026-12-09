@@ -1,23 +1,24 @@
 /*
- * MoneyPal 余额抽屉样式（A 方案：轻量清单）。
+ * MoneyPal 独立账户页样式（ADR-0006：主区面板，接替余额抽屉）。
  *
  * 约束：
  * - 所有选择器都限定在 dsh-moneypal-balance 命名空间内，不得影响宿主文档。
  * - 颜色一律经由下方 MoneyPal 局部语义变量引用宿主 DSH token；这些 token 已在
  *   DSH packages/client/ui-theme/src/styles/design-platform.css（alias/static）、
  *   gradient-shadow-text.css（阴影）与 scrollbar.css（滚动条）中核验，亮暗主题各自换值。
- * - 宿主缺少某个 token 时回退到主题感知的系统色（Canvas/CanvasText/GrayText 等），
+ * - 宿主缺少某个 token 时回退到主题感知的系统色（Canvas/CanvasText 等），
  *   并保留文字与形状区分（提示是独立文本，不单靠颜色）。
- * - 关键尺寸对齐 demo：工具栏 21px 20px 12px、标题 18px、内容区 22px 20px 24px、
- *   主金额 30px、次金额 15px、明细金额 13px、主要分区间隔 32px；
- *   移动端（≤767px）正文与辅助文字（含明细金额）统一为 14px。
+ * - 尺寸基准：工具栏 21px 20px 12px、账本标题 24px、内容区 22px 20px 24px、
+ *   明细金额 13px、总览分区间隔 20–24px；
+ *   窄面板（<768px）资金明细文字以 14px 为基准。
  */
 
-.dsh-moneypal-balance-drawer {
+/* 页面容器：主区面板宿主给出高度；局部语义变量在此作用域声明，页面内所有组件继承。 */
+.dsh-moneypal-balance-page {
   /* 背景与文字 */
   --dsh-moneypal-balance-surface: var(--dsw-alias-bg-layer-3, Canvas);
   --dsh-moneypal-balance-ink: var(--dsw-alias-label-primary, CanvasText);
-  --dsh-moneypal-balance-muted: var(--dsw-alias-label-secondary, GrayText);
+  --dsh-moneypal-balance-muted: var(--dsw-alias-label-secondary, color-mix(in srgb, CanvasText 68%, Canvas));
   /* 边框 */
   --dsh-moneypal-balance-line: var(--dsw-alias-border-l2, ButtonBorder);
   --dsh-moneypal-balance-hairline: var(--dsw-alias-border-l1, ButtonBorder);
@@ -34,95 +35,49 @@
   --dsh-moneypal-balance-live: var(--dsw-alias-state-success-primary, CanvasText);
   --dsh-moneypal-balance-skeleton: var(--dsw-alias-bg-skeleton, ButtonFace);
   --dsh-moneypal-balance-focus: var(--dsw-alias-state-business-primary, Highlight);
-  /* 阴影：跟随宿主悬浮面板的 elevation 三件套，描边取最浅一档（同宿主菜单面）。 */
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
 
-  position: fixed;
-  inset: 0 0 0 auto;
-  z-index: 1000;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
-  width: 360px;
-  max-width: 100vw;
-  /* 刘海等安全区内收：环境值为 0 时不改变布局；内边距由 border-box 承担，工具栏与页脚不再单独叠加。 */
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
+  height: 100%;
+  min-height: 0;
   background: var(--dsh-moneypal-balance-surface);
   color: var(--dsh-moneypal-balance-ink);
-  box-shadow: var(--dsw-elevation-prominent, var(--dsw-shadow-lv3));
   font-size: 14px;
+  /* Ticket 08：布局断点以宿主面板的可用 CSS 像素宽度为准（spec「PC 与移动端展示」），
+   * 页面根容器即面板宽度容器，600 与 1024 断点据此重排。 */
+  container-type: inline-size;
+  container-name: dsh-moneypal-panel;
 }
 
-@media (max-width: 767px) {
-  .dsh-moneypal-balance-drawer { width: 100vw; }
+/* 工具栏：所选账本、余额截止日期与手动刷新 */
+.dsh-moneypal-balance-skip-link {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--dsh-moneypal-balance-surface);
+  color: var(--dsh-moneypal-balance-accent);
 }
 
-/* 移动端模态背景隔离：全屏遮罩挡住宿主交互，点击关闭；桌面（≥768px）组件不渲染遮罩。 */
-.dsh-moneypal-balance-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-  border: 0;
-  padding: 0;
-  background: rgb(0 0 0 / 45%);
+.dsh-moneypal-balance-skip-link:not(:focus) {
+  clip-path: inset(50%);
 }
 
-@media (min-width: 768px) {
-  .dsh-moneypal-balance-backdrop { display: none; }
+.dsh-moneypal-balance-skip-link:focus-visible,
+.dsh-moneypal-balance-content:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: -2px;
 }
 
-/* 右侧工具区资产负债概览入口：钱包图标幽灵按钮（原生 SVG，无文字），与宿主右栏图标保持语义区分。
- * 入口位于宿主标题栏工具区、不在抽屉 DOM 内，所需局部颜色变量必须在此重新声明并映射 DSH token，
- * 不得引用仅 .drawer 上定义的变量。 */
-.dsh-moneypal-balance-entry {
-  --dsh-moneypal-balance-ink: var(--dsw-alias-label-primary, CanvasText);
-  --dsh-moneypal-balance-muted: var(--dsw-alias-label-secondary, GrayText);
-  --dsh-moneypal-balance-hover: var(--dsw-alias-interactive-bg-hover, ButtonFace);
-  --dsh-moneypal-balance-active: var(--dsw-alias-interactive-bg-active, ButtonFace);
-  --dsh-moneypal-balance-focus: var(--dsw-alias-state-business-primary, Highlight);
-
-  appearance: none;
-  border: 0;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--dsh-moneypal-balance-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  cursor: pointer;
-}
-
-.dsh-moneypal-balance-entry svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.dsh-moneypal-balance-entry:hover {
-  background: var(--dsh-moneypal-balance-hover);
-}
-
-.dsh-moneypal-balance-entry:active {
-  background: var(--dsh-moneypal-balance-active);
-}
-
-/* 工具栏：标题 + 图标按钮 */
 .dsh-moneypal-balance-toolbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 21px 20px 12px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--dsh-moneypal-ledger-border);
 }
 
 .dsh-moneypal-balance-title {
@@ -130,21 +85,82 @@
   min-width: 0;
 }
 
-.dsh-moneypal-balance-title h2 {
+.dsh-moneypal-balance-ledger-line .dsh-moneypal-balance-ledger-control {
+  min-inline-size: 0;
+}
+
+.dsh-moneypal-balance-ledger-name {
+  /* 品牌标识（分支页头 Logo）移至工具栏行内（见 .dsh-moneypal-balance-logo），
+   * 账本名标题保持 WIP 的单行省略布局。 */
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsh-moneypal-balance-ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-moneypal-balance-ledger-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: 34px;
+  gap: 9px;
+  padding-inline-end: 8px;
+  border-radius: 6px;
+}
+
+.dsh-moneypal-balance-ledger-control::after {
+  content: "";
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  border: solid var(--dsh-moneypal-balance-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+
+.dsh-moneypal-balance-ledger-control:hover {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-ledger-control:has(.dsh-moneypal-balance-ledger-picker:focus-visible) {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+
+/* 恰恰账本 Logo（页头）：固定品牌标识，亮暗主题同图。 */
+.dsh-moneypal-balance-logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.dsh-moneypal-balance-ledger-picker {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .dsh-moneypal-balance-subtitle {
   display: block;
-  margin-top: 5px;
-  font-size: 11px;
+  margin-top: 4px;
+  font-size: 13px;
   color: var(--dsh-moneypal-balance-muted);
 }
 
 .dsh-moneypal-balance-icon {
+  flex: none;
   display: grid;
   place-items: center;
   width: 30px;
@@ -181,46 +197,7 @@
   stroke-linejoin: round;
 }
 
-/* 页签：3px 选中下划线 */
-.dsh-moneypal-balance-tab-wrap {
-  flex: none;
-  padding: 7px 20px 0;
-}
-
-.dsh-moneypal-balance-tabs {
-  display: flex;
-  gap: 25px;
-  border-bottom: 1px solid var(--dsh-moneypal-balance-line);
-}
-
-.dsh-moneypal-balance-tab {
-  position: relative;
-  padding: 10px 3px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--dsh-moneypal-balance-muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.dsh-moneypal-balance-tab[aria-selected="true"] {
-  color: var(--dsh-moneypal-balance-ink);
-  font-weight: 650;
-}
-
-.dsh-moneypal-balance-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  left: 0;
-  right: 0;
-  height: 3px;
-  border-radius: 3px;
-  background: var(--dsh-moneypal-balance-accent);
-}
-
-/* 页签下方的刷新失败横幅：警示底保留，文字升为 ink（实测 warn/警示底亮色仅 2.58 < 4.5）。 */
+/* 工具栏下方的刷新失败/待更新横幅：警示底保留，文字升为 ink（实测 warn/警示底亮色仅 2.58 < 4.5）。 */
 .dsh-moneypal-balance-banner {
   flex: none;
   display: flex;
@@ -252,10 +229,14 @@
   cursor: pointer;
 }
 
-/* 内容区 */
+/* 内容区：宽视口下居中限宽，滚动交给面板容器自身 */
 .dsh-moneypal-balance-content {
   flex: 1;
+  width: 100%;
+  max-width: 760px;
   min-height: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 22px 20px 24px;
@@ -277,7 +258,7 @@
   background: var(--dsh-moneypal-balance-skeleton);
 }
 
-/* 空状态 / 读取失败 */
+/* 空状态 / 读取失败 / 零候选 */
 .dsh-moneypal-balance-state-message {
   padding: 75px 18px;
   text-align: center;
@@ -294,7 +275,7 @@
   text-wrap: balance;
 }
 
-/* 语义标题：概览分区、账户一览与明细组头使用 h3，命名空间内重置默认 margin/字号/字重，保持原视觉尺寸。 */
+/* 语义标题：概览分区、明细组头与选择器标题使用 h3，命名空间内重置默认 margin/字号/字重，保持原视觉尺寸。 */
 .dsh-moneypal-balance-section-label h3,
 .dsh-moneypal-balance-group-head h3 {
   margin: 0;
@@ -304,16 +285,6 @@
 
 .dsh-moneypal-balance-group-head h3 {
   font-weight: 700;
-}
-
-/* 读屏专用播报节点：视觉完全隐藏但对辅助技术可见；不得使用 display:none 或 visibility:hidden。 */
-.dsh-moneypal-balance-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 .dsh-moneypal-balance-state-action {
@@ -381,25 +352,20 @@
 }
 
 .dsh-moneypal-balance-section-label em {
-  margin-left: auto;
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--dsh-moneypal-overview-note);
   color: var(--dsh-moneypal-balance-muted);
 }
 
-/* 概览：主要分区与合计 */
-.dsh-moneypal-balance-section-block {
-  margin-bottom: 32px;
-}
-
+/* 负债合计是双指标摘要之后的辅助指标。 */
 .dsh-moneypal-balance-total-main {
   margin: 0;
-  font-size: 30px;
-  font-weight: 550;
-  line-height: 1.3;
+  font-size: max(24px, 1.5rem);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
-/* 窄屏：30px 主合计的超长数值允许在字符间断行；金额保持精确，不截断、不舍入。 */
+/* 个别超长合计可在字符间断行，完整显示账本金额。 */
 .dsh-moneypal-balance-total-main .dsh-moneypal-balance-amount-value {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -414,67 +380,24 @@
 .dsh-moneypal-balance-total-secondary {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 7px 0 0;
-  font-size: 15px;
-  color: var(--dsh-moneypal-balance-muted);
+  gap: 4px;
+  margin: 4px 0 0;
+  color: var(--dsh-moneypal-balance-ink);
+  font-weight: 600;
 }
 
 .dsh-moneypal-balance-inline-info {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 13px 0 0;
+  column-gap: 12px;
+  row-gap: 4px;
+  margin: 10px 0 0;
   color: var(--dsh-moneypal-balance-muted);
-  font-size: 11px;
 }
 
 .dsh-moneypal-balance-caption-line {
   margin: 17px 0 0;
   color: var(--dsh-moneypal-balance-muted);
-  font-size: 11px;
-  line-height: 1.8;
-}
-
-/* 概览：账户一览迷你行 */
-.dsh-moneypal-balance-mini-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 0;
-  font-size: 12px;
-}
-
-.dsh-moneypal-balance-mini-name {
-  flex: 1 1 96px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.dsh-moneypal-balance-mini-row .dsh-moneypal-balance-amount {
-  flex: none;
-  margin-left: auto;
-  text-align: right;
-  font-size: 13px;
-}
-
-/* 跳转链接：accent 亮色 4.23 < 4.5，按实测升为 ink，箭头指示保留 */
-.dsh-moneypal-balance-jump {
-  display: flex;
-  width: 100%;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border: 0;
-  background: none;
-  color: var(--dsh-moneypal-balance-ink);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
 }
 
 /* 明细：分组 */
@@ -542,31 +465,11 @@
 }
 
 /* 长列表渲染优化：仅对超大分组的账户行启用内容可见性跳过（80px 为未测量行的占位估算，
- * 行高仍按内容撑开）；组头、合计与滚动容器不参与 containment，DOM 保留全部账户，
+ * 行高仍按内容撑开）；分区标题、区首合计与滚动容器不参与 containment，DOM 保留全部账户，
  * 不支持该 CSS 的浏览器自然回退为完整渲染。 */
 .dsh-moneypal-balance-group-large .dsh-moneypal-balance-account {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 80px;
-}
-
-/* 明细合计：标签弱化、金额加重；负值与警示说明依赖文字与当前语义颜色（.negative/.amount-warning 升为 ink） */
-.dsh-moneypal-balance-group-total {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 15px;
-  margin: 0;
-  padding: 13px 0 22px;
-  border-top: 1px solid var(--dsh-moneypal-balance-hairline);
-  color: var(--dsh-moneypal-balance-muted);
-  font-size: 12px;
-}
-
-.dsh-moneypal-balance-group-total .dsh-moneypal-balance-account-values .dsh-moneypal-balance-amount {
-  color: var(--dsh-moneypal-balance-ink);
-  font-size: 13px;
-  font-weight: 550;
 }
 
 /* 底部状态栏 */
@@ -588,23 +491,16 @@
 }
 
 /* 交互反馈沿用宿主背景色；不增加边框、动画或常驻装饰。 */
-.dsh-moneypal-balance-tab:hover,
-.dsh-moneypal-balance-jump:hover,
 .dsh-moneypal-balance-banner-retry:hover {
   background: var(--dsh-moneypal-balance-hover);
 }
 
-.dsh-moneypal-balance-tab:active,
-.dsh-moneypal-balance-jump:active,
 .dsh-moneypal-balance-banner-retry:active {
   background: var(--dsh-moneypal-balance-active);
 }
 
-/* 触控：仅余额入口与抽屉内按钮启用点击优化并隐藏高亮；滚动容器保持默认，不设置 touch-action: none。 */
-.dsh-moneypal-balance-entry,
+/* 触控：面板内按钮启用点击优化并隐藏高亮；滚动容器保持默认，不设置 touch-action: none。 */
 .dsh-moneypal-balance-icon,
-.dsh-moneypal-balance-tab,
-.dsh-moneypal-balance-jump,
 .dsh-moneypal-balance-banner-retry,
 .dsh-moneypal-balance-state-action {
   touch-action: manipulation;
@@ -640,14 +536,20 @@
 }
 
 /* 键盘焦点：跟随宿主的强调色描边约定 */
-.dsh-moneypal-balance-entry:focus-visible,
 .dsh-moneypal-balance-icon:focus-visible,
-.dsh-moneypal-balance-tab:focus-visible,
-.dsh-moneypal-balance-jump:focus-visible,
 .dsh-moneypal-balance-banner-retry:focus-visible,
 .dsh-moneypal-balance-state-action:focus-visible,
+.dsh-moneypal-balance-tab:focus-visible,
+.dsh-moneypal-balance-tx:focus-visible,
+.dsh-moneypal-balance-posting:focus-visible,
+.dsh-moneypal-balance-account-link:focus-visible,
+.dsh-moneypal-balance-filter-select:focus-visible,
+.dsh-moneypal-balance-filter-date:focus-visible,
+.dsh-moneypal-balance-filter-search:focus-visible,
+.dsh-moneypal-balance-detail-back:focus-visible,
+.dsh-moneypal-balance-pager-btn:focus-visible,
 .dsh-moneypal-balance-content:focus-visible,
-.dsh-moneypal-balance-drawer:focus-visible {
+.dsh-moneypal-balance-page:focus-visible {
   outline: 2px solid var(--dsh-moneypal-balance-focus);
   outline-offset: 2px;
 }
@@ -657,54 +559,40 @@
   outline-offset: -2px;
 }
 
-/* 移动端点击区域：集中覆盖，保证 44×44 最小触控尺寸；桌面基础尺寸不变。 */
-@media (max-width: 767px) {
+/* 窄面板（<768px）触控区域：集中覆盖，保证 44×44 最小触控尺寸；桌面基础尺寸不变。 */
+@container dsh-moneypal-panel (max-width: 767.99px) {
+  .dsh-moneypal-balance-ledger-control {
+    min-block-size: 44px;
+  }
+
   /* 紧凑视口统一正文与辅助文字为 14px，用字重和间距维持层级。
    * 逐条展开书写（不用 :is 的元素选择器），保证每个选择器都限定在插件命名空间内。 */
-  .dsh-moneypal-balance-drawer small,
-  .dsh-moneypal-balance-drawer em,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-subtitle,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-tab,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-banner,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-loading-note,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-state-message,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-currency,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-amount-warning,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-section-label,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-inline-info,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-caption-line,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-mini-row,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-jump,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-group-head,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-name,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-path,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-group-total,
-  .dsh-moneypal-balance-drawer .dsh-moneypal-balance-footer,
-  .dsh-moneypal-balance-mini-row .dsh-moneypal-balance-amount,
-  .dsh-moneypal-balance-account-values .dsh-moneypal-balance-amount,
-  .dsh-moneypal-balance-group-total .dsh-moneypal-balance-account-values .dsh-moneypal-balance-amount {
+  .dsh-moneypal-balance-page small,
+  .dsh-moneypal-balance-page em,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-subtitle,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-banner,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-loading-note,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-state-message,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-currency,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-amount-warning,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-section-label,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-inline-info,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-caption-line,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-group-head,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-name,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-path,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-footer,
+  .dsh-moneypal-balance-account-values .dsh-moneypal-balance-amount {
     font-size: 14px;
   }
 
-  .dsh-moneypal-balance-drawer { line-height: 1.5; }
-
-  .dsh-moneypal-balance-entry {
-    width: 44px;
-    height: 44px;
-  }
+  .dsh-moneypal-balance-page { line-height: 1.5; }
 
   .dsh-moneypal-balance-icon {
     box-sizing: border-box;
     width: 44px;
     height: 44px;
     flex-shrink: 0;
-  }
-
-  .dsh-moneypal-balance-tab {
-    box-sizing: border-box;
-    min-width: 44px;
-    min-height: 44px;
-    padding: 12px 10px;
   }
 
   .dsh-moneypal-balance-banner-retry {
@@ -720,8 +608,2757 @@
     min-height: 44px;
   }
 
-  .dsh-moneypal-balance-jump {
+  /* 资金明细页签与交易行：44px 触控目标，正文与辅助文字统一 14px。 */
+  .dsh-moneypal-balance-tab {
     box-sizing: border-box;
     min-height: 44px;
   }
+
+  .dsh-moneypal-balance-tx {
+    min-height: 44px;
+  }
+
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-tape-head,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-date-group,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-tx-name,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-tx-source,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-tx-multi,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-detail-meta,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-detail-total-label,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-postings-head,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-posting-account,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-posting-extra,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-tab {
+    font-size: 14px;
+  }
+
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-posting-units .dsh-moneypal-balance-amount,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-tx-side .dsh-moneypal-balance-amount {
+    font-size: 14px;
+  }
+
+  /* 筛选工具区与分页：44px 触控目标，标签与页码统一 14px。 */
+  .dsh-moneypal-balance-filter-select,
+  .dsh-moneypal-balance-filter-date,
+  .dsh-moneypal-balance-filter-search,
+  .dsh-moneypal-balance-pager-btn {
+    min-height: 44px;
+  }
+
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-filter-label,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-range-invalid,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-effect-label,
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-pager-status {
+    font-size: 14px;
+  }
 }
+
+/* ═══ 资金明细页签：页签导航、流水列表与单笔详情 ═══ */
+
+.dsh-moneypal-balance-tabs {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  gap: 20px;
+}
+
+.dsh-moneypal-balance-tab {
+  position: relative;
+  min-block-size: 50px;
+  padding-inline: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--dsh-moneypal-ledger-muted);
+  font: inherit;
+  font-size: .875rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-tab:hover,
+.dsh-moneypal-balance-tab-active {
+  color: var(--dsh-moneypal-ledger-accent);
+}
+
+.dsh-moneypal-balance-tab-active {
+  font-weight: 700;
+}
+
+.dsh-moneypal-balance-tab-active::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 2px;
+  background: currentColor;
+}
+
+/* 流水列表：标题与笔数、按日分组（组头随滚动吸附）、交易行按钮。 */
+.dsh-moneypal-balance-tape-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 0 8px;
+}
+
+.dsh-moneypal-balance-tape-head strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dsh-moneypal-balance-tape-head em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--dsh-moneypal-balance-muted);
+}
+
+.dsh-moneypal-balance-date-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 0 4px;
+  background: var(--dsh-moneypal-balance-surface);
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+.dsh-moneypal-balance-tx {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-tx:hover {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-tx:active {
+  background: var(--dsh-moneypal-balance-active);
+}
+
+/* 选中交易：与悬停同底的常驻底色 + 强调色内描边；选中语义同时由 aria-pressed 表达
+ * （Ticket 04 两栏布局：详情在独立详情栏，行本身是切换按钮）。 */
+.dsh-moneypal-balance-tx-pressed,
+.dsh-moneypal-balance-tx-pressed:hover {
+  background: var(--dsh-moneypal-balance-hover);
+  box-shadow: inset 0 0 0 1px var(--dsh-moneypal-balance-accent);
+}
+
+.dsh-moneypal-balance-tx-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dsh-moneypal-balance-tx-name {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.dsh-moneypal-balance-tx-source {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-tx-side {
+  flex: none;
+  max-width: 50%;
+  text-align: right;
+}
+
+.dsh-moneypal-balance-tx-multi {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+/* 单笔详情：嵌在所选交易行下的收据面板；分录逐行展示，同名账户保持分行。 */
+.dsh-moneypal-balance-tx-detail {
+  margin: 4px 0 14px;
+  padding: 14px;
+  border: 1px solid var(--dsh-moneypal-balance-hairline);
+  border-radius: 10px;
+  background: var(--dsh-moneypal-balance-surface);
+}
+
+.dsh-moneypal-balance-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-detail-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0 12px;
+}
+
+.dsh-moneypal-balance-detail-total-label {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+/* 账户筛选视图的「该账户的变化」行：紧跟整笔金额行，复用 detail-total 版式但不叠加其上边距。 */
+.dsh-moneypal-balance-detail-account {
+  margin: 0 0 12px;
+}
+
+.dsh-moneypal-balance-postings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--dsh-moneypal-balance-hairline);
+}
+
+.dsh-moneypal-balance-postings-head {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+.dsh-moneypal-balance-posting {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 10px;
+  border-left: 2px solid var(--dsh-moneypal-balance-hairline);
+}
+
+.dsh-moneypal-balance-posting-account {
+  color: var(--dsh-moneypal-balance-ink);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-posting-units .dsh-moneypal-balance-amount {
+  font-size: 13px;
+}
+
+.dsh-moneypal-balance-posting-extra {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+/* ═══ 资金明细筛选工具区与分页（Ticket 02） ═══ */
+
+/* 筛选工具区：账户、起止日期、商品与关键字一行流式排布；筛选提示独占一行。 */
+.dsh-moneypal-balance-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin: 0 0 14px;
+}
+
+.dsh-moneypal-balance-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dsh-moneypal-balance-filter-grow {
+  flex: 1 1 180px;
+}
+
+.dsh-moneypal-balance-filter-label {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+.dsh-moneypal-balance-filter-select,
+.dsh-moneypal-balance-filter-date,
+.dsh-moneypal-balance-filter-search {
+  box-sizing: border-box;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--dsh-moneypal-balance-hairline);
+  border-radius: 7px;
+  background: var(--background, Canvas);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+}
+
+.dsh-moneypal-balance-filter-search {
+  width: 100%;
+}
+
+/* 日期被拒绝的提示：与横幅一致的文字升为 ink（warn 文字对比度不足），role=alert 供读屏播报。 */
+.dsh-moneypal-balance-range-invalid {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--dsh-moneypal-balance-ink);
+  font-size: 11px;
+}
+
+/* 账户视图说明：金额含义（余额变化 / 应还余额变化）以文字表达，不依赖符号推断。 */
+.dsh-moneypal-balance-effect-label {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+/* 分页：上一页/下一页与页码；读取期间禁用（cursor not-allowed），不产生额外请求。 */
+.dsh-moneypal-balance-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 14px 0 0;
+}
+
+.dsh-moneypal-balance-pager-btn {
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--dsh-moneypal-balance-hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsh-moneypal-balance-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dsh-moneypal-balance-pager-btn:hover:not(:disabled) {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-pager-btn:active:not(:disabled) {
+  background: var(--dsh-moneypal-balance-active);
+}
+
+.dsh-moneypal-balance-pager-btn:disabled {
+  color: var(--dsh-moneypal-balance-muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.dsh-moneypal-balance-pager-status {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 账户总览的账户行按钮：进入该账户的资金明细；保留原展示行的排版，仅补交互态。 */
+.dsh-moneypal-balance-account-link {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dsh-moneypal-balance-account-link:hover {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-account-link:active {
+  background: var(--dsh-moneypal-balance-active);
+}
+
+/* ═══ 单笔详情分流带：SVG 几何、选中分支面板与分录行联动 ═══ */
+
+/* 分流带容器：宽窄两套 viewBox 由同一图数据渲染，面板 <768px 时切换 compact 变体（Ticket 04 只做逐屏布局）。 */
+.dsh-moneypal-balance-flow {
+  margin: 0 0 12px;
+  padding: 10px 0 4px;
+  border-top: 1px solid var(--dsh-moneypal-balance-hairline);
+}
+
+.dsh-moneypal-balance-flow-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 2px;
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+.dsh-moneypal-balance-flow {
+  container: dsh-moneypal-flow / inline-size;
+}
+
+.dsh-moneypal-balance-flow-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.dsh-moneypal-balance-flow-wide {
+  display: block;
+}
+
+.dsh-moneypal-balance-flow-compact {
+  display: none;
+}
+
+@container dsh-moneypal-flow (max-width: 560px) {
+  .dsh-moneypal-balance-flow-wide {
+    display: none;
+  }
+
+  .dsh-moneypal-balance-flow-compact {
+    display: block;
+  }
+}
+
+/* 带：强调色按不透明度分档（未选中 0.4 / 随源点亮 0.7 / 选中 1），同一 hue 在亮暗主题均随 token 换值。 */
+.dsh-moneypal-balance-flow-band {
+  fill: var(--dsh-moneypal-balance-accent);
+  fill-opacity: 0.4;
+}
+
+.dsh-moneypal-balance-flow-band-soft {
+  fill-opacity: 0.7;
+}
+
+.dsh-moneypal-balance-flow-band-on {
+  fill-opacity: 1;
+}
+
+.dsh-moneypal-balance-flow-join {
+  fill: var(--dsh-moneypal-balance-muted);
+}
+
+.dsh-moneypal-balance-flow-name {
+  fill: var(--dsh-moneypal-balance-ink);
+  font-weight: 600;
+}
+
+.dsh-moneypal-balance-flow-amount {
+  fill: var(--dsh-moneypal-balance-muted);
+}
+
+/* 图节点：可聚焦按钮；焦点态描在透明命中矩形上（原型同款），语义由 aria-pressed/aria-label 承担。 */
+.dsh-moneypal-balance-flow-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.dsh-moneypal-balance-flow-node:focus-visible .dsh-moneypal-balance-flow-hit {
+  stroke: var(--dsh-moneypal-balance-focus);
+  stroke-width: 2px;
+}
+
+/* 选中分支面板：账户全名、准确金额与占整笔比例；信息完整，不截断、不舍入。 */
+.dsh-moneypal-balance-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-branch-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.dsh-moneypal-balance-branch-side {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+.dsh-moneypal-balance-branch-account {
+  color: var(--dsh-moneypal-balance-ink);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-branch-info {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.dsh-moneypal-balance-branch-percent {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: 11px;
+}
+
+/* 原始分录行：可绘图交易的非零分录为按钮（与图节点按分录序号联动）；选中行用底色与左边框强调色表达，
+ * 选中语义同时由 aria-pressed 表达；零值分录与复杂交易的行保持普通展示。 */
+button.dsh-moneypal-balance-posting {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.dsh-moneypal-balance-posting:hover {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+button.dsh-moneypal-balance-posting-pressed,
+button.dsh-moneypal-balance-posting-pressed:hover {
+  background: var(--dsh-moneypal-balance-hover);
+  border-left-color: var(--dsh-moneypal-balance-accent);
+}
+
+button.dsh-moneypal-balance-posting {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ═══ 资金明细工作区布局（Ticket 04）：宽屏两栏同屏，窄屏逐屏切换 ═══ */
+
+/* 资金明细页签的内容区放宽：两栏工作区需要比账户总览（760px）更宽的阅读宽度。 */
+.dsh-moneypal-balance-content-workspace {
+  max-width: 1184px;
+}
+
+/* 工作区网格：左列表（筛选 + 流水 + 分页）右详情，照原型 .workspace 的列宽 clamp；
+ * align-items: start 让两栏各自从顶部排布，滚动仍由内容区统一承担。 */
+.dsh-moneypal-balance-workspace {
+  display: grid;
+  grid-template-columns: clamp(275px, 25vw, 362px) minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 30px);
+  align-items: start;
+}
+
+.dsh-moneypal-balance-tape-pane,
+.dsh-moneypal-balance-detail-pane {
+  min-width: 0;
+}
+
+/* 窄屏「返回」按钮：宽屏两栏同屏无需返回（隐藏）；窄屏详情屏显示在详情顶部。
+ * 触控目标与分页按钮一致，交互态沿用宿主背景色。 */
+.dsh-moneypal-balance-detail-back {
+  display: none;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--dsh-moneypal-balance-hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsh-moneypal-balance-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dsh-moneypal-balance-detail-back:hover {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-detail-back:active {
+  background: var(--dsh-moneypal-balance-active);
+}
+
+/* 窄屏（面板内容宽度 <768px）：工作区退化为单列，按 data-detail 切屏；
+ * 隐藏的一栏保留在 DOM 中（display:none 移出 Tab 序与无障碍树），返回时恢复滚动与焦点。 */
+@container dsh-moneypal-panel (max-width: 767.99px) {
+  .dsh-moneypal-balance-workspace {
+    display: block;
+  }
+
+  .dsh-moneypal-balance-workspace[data-detail="true"] .dsh-moneypal-balance-tape-pane {
+    display: none;
+  }
+
+  .dsh-moneypal-balance-workspace[data-detail="false"] .dsh-moneypal-balance-detail-pane {
+    display: none;
+  }
+
+  .dsh-moneypal-balance-detail-back {
+    display: inline-block;
+    margin: 0 0 12px;
+    min-height: 44px;
+  }
+
+  .dsh-moneypal-balance-page .dsh-moneypal-balance-detail-back {
+    font-size: 14px;
+  }
+}
+
+/* 资产分布按内容区宽度重排，适用于桌面分屏。 */
+.dsh-moneypal-balance-period-comparison summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-period-comparison summary:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+
+.dsh-moneypal-balance-comparison-status,
+.dsh-moneypal-balance-comparison-unavailable {
+  color: var(--dsh-moneypal-balance-muted);
+}
+
+.dsh-moneypal-balance-comparison-unavailable,
+.dsh-moneypal-balance-comparison-periods > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.dsh-moneypal-balance-comparison-periods {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.dsh-moneypal-balance-comparison-periods dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-overview {
+  --dsh-moneypal-overview-text: max(14px, 0.875rem);
+  --dsh-moneypal-overview-note: max(13px, 0.8125rem);
+  --dsh-moneypal-overview-detail: var(--dsh-moneypal-overview-note);
+
+  display: grid;
+  gap: 20px;
+  font-size: var(--dsh-moneypal-overview-text);
+  line-height: 1.5;
+}
+
+.dsh-moneypal-balance-overview .dsh-moneypal-balance-name,
+.dsh-moneypal-balance-overview .dsh-moneypal-balance-account-values .dsh-moneypal-balance-amount {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.dsh-moneypal-balance-overview .dsh-moneypal-balance-amount {
+  letter-spacing: inherit;
+}
+
+.dsh-moneypal-balance-overview :is(.dsh-moneypal-balance-account, .dsh-moneypal-balance-asset-legend-row) .dsh-moneypal-balance-amount-value {
+  font-weight: 600;
+}
+
+.dsh-moneypal-balance-overview :is(
+  .dsh-moneypal-balance-caption-line,
+  .dsh-moneypal-balance-inline-info,
+  .dsh-moneypal-balance-asset-account-scope,
+  .dsh-moneypal-balance-spend-chart-note
+) {
+  max-inline-size: 65ch;
+  font-size: var(--dsh-moneypal-overview-note);
+  text-wrap: pretty;
+}
+
+.dsh-moneypal-balance-overview-section {
+  min-inline-size: 0;
+  padding: 16px;
+  border: 1px solid var(--dsh-moneypal-balance-line);
+  border-radius: 14px;
+}
+
+@container dsh-moneypal-panel (min-width: 600px) {
+  .dsh-moneypal-balance-overview {
+    gap: 24px;
+  }
+
+  .dsh-moneypal-balance-overview-section {
+    padding: 20px;
+  }
+}
+
+.dsh-moneypal-balance-asset-distribution,
+.dsh-moneypal-balance-spend {
+  display: grid;
+  gap: 12px;
+  container-type: inline-size;
+}
+
+.dsh-moneypal-balance-overview-section h2 {
+  margin: 0;
+  color: var(--dsh-moneypal-balance-ink);
+  font-size: max(18px, 1.125rem);
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.dsh-moneypal-balance-overview-section :is(h3, h4) {
+  margin: 0;
+  font-size: max(15px, 0.9375rem);
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.dsh-moneypal-balance-debt {
+  display: grid;
+  gap: 16px;
+}
+
+.dsh-moneypal-balance-debt-summary,
+.dsh-moneypal-balance-debt-accounts {
+  min-inline-size: 0;
+}
+
+.dsh-moneypal-balance-debt .dsh-moneypal-balance-section-label {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-block-end: 4px;
+}
+
+.dsh-moneypal-balance-debt-accounts {
+  border-block-start: 1px solid var(--dsh-moneypal-balance-hairline);
+}
+
+@container dsh-moneypal-panel (min-width: 768px) {
+  .dsh-moneypal-balance-debt:has(.dsh-moneypal-balance-debt-accounts) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 24px;
+  }
+
+  .dsh-moneypal-balance-debt-accounts {
+    border-block-start: 0;
+  }
+}
+
+.dsh-moneypal-balance-debt .dsh-moneypal-balance-account {
+  border-bottom: 1px solid var(--dsh-moneypal-balance-hairline);
+}
+
+.dsh-moneypal-balance-debt .dsh-moneypal-balance-account:last-child {
+  border-bottom: 0;
+}
+
+.dsh-moneypal-balance-debt .dsh-moneypal-balance-caption-line {
+  margin: 6px 0 0;
+}
+
+.dsh-moneypal-balance-asset-distribution {
+  container-name: dsh-moneypal-assets;
+}
+
+.dsh-moneypal-balance-spend {
+  container-name: dsh-moneypal-spend;
+}
+
+.dsh-moneypal-balance-asset-head,
+.dsh-moneypal-balance-spend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.dsh-moneypal-balance-asset-tools,
+.dsh-moneypal-balance-asset-modes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+@container dsh-moneypal-panel (width < 480px) {
+  .dsh-moneypal-balance-asset-head h2,
+  .dsh-moneypal-balance-spend-head h2 {
+    flex-basis: 100%;
+  }}
+
+.dsh-moneypal-balance-asset-control,
+/* 选中项（矩形地图/环形图切换）：与页签同一品牌标识色——浅蓝底 #E3EDFF + 品牌蓝文字，亮暗主题一致。 */
+.dsh-moneypal-balance-asset-control[aria-pressed="true"] {
+  background: #e3edff;
+  color: #064fd1;
+  border-color: transparent;
+}
+
+.dsh-moneypal-balance-asset-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+}
+
+.dsh-moneypal-balance-asset-filters {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.dsh-moneypal-balance-asset-filters summary {
+  width: fit-content;
+  max-width: 100%;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-asset-filter-list {
+  max-height: 240px;
+  overflow: auto;
+  margin-top: 6px;
+}
+
+.dsh-moneypal-balance-asset-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-asset-plot {
+  display: grid;
+  /* 间距与并排列模板来自 LEGEND_* 常量（bundle 经自定义属性注入页面根元素），
+   * 与 assetLegendLayout 判定消费同一组值；回退值仅用于注入前的首帧。 */
+  gap: var(--dsh-moneypal-legend-gap, 14px);
+  align-items: start;
+}
+
+.dsh-moneypal-balance-asset-map {
+  position: relative;
+  height: clamp(160px, 45cqi, 220px);
+  overflow: hidden;
+  border-radius: 9px;
+}
+
+.dsh-moneypal-balance-asset-tile {
+  position: absolute;
+  display: grid;
+  align-content: end;
+  gap: 3px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: var(--dsh-moneypal-asset-color, var(--dsh-moneypal-balance-fill));
+  box-shadow: inset 0 0 0 1px var(--dsh-moneypal-balance-surface);
+  color: var(--dsh-moneypal-asset-foreground, var(--dsh-moneypal-balance-on-fill));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  /* 图块自身为 size 容器：内嵌文字按图块实际宽高逐级降级（见下方容器查询）。 */
+  container-type: size;
+}
+
+.dsh-moneypal-balance-asset-tile strong,
+.dsh-moneypal-balance-asset-tile span {
+  overflow: hidden;
+  padding-inline: 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsh-moneypal-balance-asset-tile strong {
+  padding-bottom: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 图块标签逐级降级（评审决策 04）：按图块实际可用宽高收缩——放不下「名称 + 占比」时只留占比，
+ * 连占比也放不下时退为纯色块；不再出现裁断的半行字。面积比例、配色与点击入口不变，
+ * 完整身份、精确金额与流水入口始终可从同色图例与可访问名称获得。
+ * 名称阈值按实际最长路径定：14px 字号下 `Assets:BankB:Savings:Cash` 约需 191px，
+ * 88px 会让 1100 面板的 19% 图块留下被省略号截断的半截名称；200px 保证本次验收路径完整可读，
+ * 更窄的图块直接退到「仅占比」。不支持 size 容器查询的宿主自然回退为文字常显（原行为），不构成回归。 */
+@container (width < 200px) or (height < 40px) {
+  .dsh-moneypal-balance-asset-tile span {
+    display: none;
+  }
+}
+
+@container (width < 44px) or (height < 22px) {
+  .dsh-moneypal-balance-asset-tile strong {
+    display: none;
+  }
+}
+
+.dsh-moneypal-balance-asset-ring {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: min(100%, 200px);
+  margin-inline: auto;
+  container: dsh-moneypal-ring / inline-size;
+}
+
+/* 宿主全局 corner-shape: superellipse(1.5)（DSH 0.2.2-rc.5 / Chromium 156 实测）会把
+ * border-radius: 50% 的元素渲染成方圆；环形图、图例色点与状态圆点必须保持正圆，
+ * 显式重置为 round（在旧宿主上为未知属性，自然忽略）。 */
+.dsh-moneypal-balance-asset-ring-plot,
+.dsh-moneypal-balance-asset-ring-total,
+.dsh-moneypal-balance-asset-legend-row i,
+.dsh-moneypal-balance-spend-dot,
+.dsh-moneypal-balance-dot {
+  corner-shape: round;
+}
+
+.dsh-moneypal-balance-asset-ring-plot {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.dsh-moneypal-balance-asset-ring-total {
+  position: absolute;
+  inset: 14%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--dsh-moneypal-balance-surface);
+  text-align: center;
+  line-height: 1.3;
+}
+
+.dsh-moneypal-balance-asset-ring-total > :first-child {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: var(--dsh-moneypal-overview-note);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.dsh-moneypal-balance-asset-ring-total .dsh-moneypal-balance-amount-value {
+  font-size: max(16px, 1rem);
+  font-weight: 600;
+}
+
+/* 字号相对图面过大时，将说明和金额放在图下，留足换行空间。 */
+@container dsh-moneypal-ring (width < 12.5em) {
+  .dsh-moneypal-balance-asset-ring-plot::after {
+    content: "";
+    position: absolute;
+    inset: 14%;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--dsh-moneypal-balance-surface);
+  }
+
+  .dsh-moneypal-balance-asset-ring-plot {
+    position: relative;
+  }
+
+  .dsh-moneypal-balance-asset-ring-total {
+    position: static;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin-block-start: 8px;
+    padding: 0;
+  }
+}
+
+.dsh-moneypal-balance-asset-legend {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dsh-moneypal-balance-asset-legend-row {
+  display: grid;
+  grid-template-columns: 10px minmax(min(27%, 8rem), 1fr) minmax(0, auto) minmax(0, auto);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--dsh-moneypal-balance-hairline);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-asset-legend-row:hover,
+.dsh-moneypal-balance-asset-filter-item:hover,
+.dsh-moneypal-balance-transaction-conditions button:hover,
+.dsh-moneypal-balance-transaction-filter-disclosure summary:hover {
+  background: var(--dsh-moneypal-balance-hover);
+}
+
+.dsh-moneypal-balance-asset-tile:hover {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.dsh-moneypal-balance-asset-legend-row i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dsh-moneypal-asset-color);
+}
+
+.dsh-moneypal-balance-asset-path-segment {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.dsh-moneypal-balance-asset-path-segment,
+.dsh-moneypal-balance-asset-distribution .dsh-moneypal-balance-amount-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-asset-legend-row > .dsh-moneypal-balance-amount {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0 4px;
+  text-align: end;
+}
+
+.dsh-moneypal-balance-asset-legend-row .dsh-moneypal-balance-currency {
+  margin-inline-start: 0;
+}
+
+.dsh-moneypal-balance-asset-legend-row > :last-child {
+  color: var(--dsh-moneypal-balance-muted);
+  font-size: var(--dsh-moneypal-overview-note);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+/* 文字放大时先给账户路径整行，再显示金额和占比。 */
+@container dsh-moneypal-assets (width < 12.5em) {
+  .dsh-moneypal-balance-asset-legend-row {
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+
+  .dsh-moneypal-balance-asset-legend-row > .dsh-moneypal-balance-asset-path {
+    grid-column: 2 / -1;
+  }
+
+  .dsh-moneypal-balance-asset-legend-row > .dsh-moneypal-balance-amount {
+    grid-column: 2;
+    justify-content: flex-start;
+    text-align: start;
+  }
+}
+
+.dsh-moneypal-balance-asset-empty {
+  margin: 0;
+  color: var(--dsh-moneypal-balance-muted);
+}
+
+.dsh-moneypal-balance-asset-legend-row:focus-visible,
+.dsh-moneypal-balance-asset-control:focus-visible,
+.dsh-moneypal-balance-asset-filter-item input:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+
+.dsh-moneypal-balance-asset-tile:focus-visible {
+  z-index: 1;
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+/* ═══ Ticket 08：面板宽度断点（spec「PC 与移动端展示」）与品牌蓝双指标摘要卡 ═══ */
+
+/* 断点以页面根容器（宿主面板可用宽度）为准：
+ * <600 单列；600–<1024 图例并排（完整图例放得下才并排）；≥1024 资产地图与图例并排、
+ * 地图保持主位，总览内容区放宽。资金明细工作区（content-workspace）维持自身限宽。 */
+@container dsh-moneypal-panel (max-width: 599.99px) {
+  .dsh-moneypal-balance-asset-plot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container dsh-moneypal-panel (min-width: 600px) and (max-width: 1023.99px) {
+  .dsh-moneypal-balance-asset-plot {
+    /* 图比例由自定义属性直接携带完整轨道值（1.25fr）：calc(数字 * 1fr) 在 Grid
+     * 轨道中解析失败，整条声明会被丢弃并回退单列（实测）。数值常量的单一来源
+     * 仍是 client.ts 的 LEGEND_CHART_FRACTION，注入时补全 fr 单位。 */
+    grid-template-columns: minmax(0, var(--dsh-moneypal-legend-chart-fraction, 1.25fr))
+      minmax(var(--dsh-moneypal-legend-min-column, 230px), 1fr);
+  }
+  /* 图例内容放不进并排列（名称、金额与占比装不下）时排在图下：
+   * 判定在 client.ts 的 assetLegendLayout，消费同一组 LEGEND_* 常量（经自定义属性注入），bundle 实测后经控制器同步此状态。 */
+  .dsh-moneypal-balance-asset-plot-below {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container dsh-moneypal-panel (min-width: 1024px) {
+  .dsh-moneypal-balance-content:not(.dsh-moneypal-balance-content-workspace) {
+    max-width: 1080px;
+  }
+
+  .dsh-moneypal-balance-asset-plot {
+    grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  }
+}
+
+/* 双指标共用列对齐，品牌蓝用于净资产，支出沿用宿主表面。 */
+.dsh-moneypal-balance-hero {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto auto;
+  border: 1px solid var(--dsh-moneypal-balance-line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--dsh-moneypal-balance-surface);
+}
+
+.dsh-moneypal-balance-hero-pane {
+  min-width: 0;
+  padding: 23px 28px 20px;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 4px;
+  align-items: start;
+}
+
+.dsh-moneypal-balance-hero-pane-net {
+  background: linear-gradient(125deg, #064fd1, #00299d);
+  color: #fff;
+}
+
+.dsh-moneypal-balance-hero-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.dsh-moneypal-balance-hero-detail > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.dsh-moneypal-balance-hero-status,
+.dsh-moneypal-balance-hero-detail .dsh-moneypal-balance-period-comparison[open] {
+  flex-basis: 100%;
+}
+
+.dsh-moneypal-balance-comparison-value,
+.dsh-moneypal-balance-comparison-rate {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.dsh-moneypal-balance-hero-caption {
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-hero-unit {
+  font-size: var(--dsh-moneypal-overview-note);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-moneypal-balance-hero-total {
+  margin-block: 2px 7px;
+  font-size: 2.5rem;
+  font-weight: 770;
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-moneypal-balance-hero :is(
+  .dsh-moneypal-balance-period-comparison,
+  .dsh-moneypal-balance-comparison-status,
+  .dsh-moneypal-balance-comparison-unavailable,
+  .dsh-moneypal-balance-hero-status
+) {
+  font-size: var(--dsh-moneypal-overview-note);
+}
+
+.dsh-moneypal-balance-comparison-value,
+.dsh-moneypal-balance-comparison-periods dd {
+  font-weight: 600;
+}
+
+.dsh-moneypal-balance-comparison-rate {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 净资产卡内文字为白色；比较说明的涨跌语义色换为深底上的浅绿/浅黄（原型取值），
+ * 正负号与文字说明（上期为零/净退款）始终存在，不单靠颜色。 */
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-amount-value,
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-hero-status {
+  color: #fff;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-currency {
+  color: #ffffffe0;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-period-comparison,
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-comparison-status,
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-comparison-unavailable,
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-comparison-periods {
+  color: #fff;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-period-comparison-gain .dsh-moneypal-balance-amount-value {
+  color: #ceffed;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-period-comparison-increase .dsh-moneypal-balance-amount-value {
+  color: #fff5db;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-asset-control {
+  background: #ffffff1a;
+  border-color: transparent;
+  color: #fff;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-asset-control:hover {
+  background: #ffffff33;
+}
+
+/* 摘要卡内焦点环：默认强调蓝 #4176E6 在品牌蓝底上仅 1.63–1.99:1，键盘用户难以看见；
+ * 卡内可聚焦控件统一改用白色描边，保持 2px 宽度与既有偏移。 */
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-asset-control:focus-visible,
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-period-comparison summary:focus-visible {
+  outline-color: #fff;
+}
+
+.dsh-moneypal-balance-hero-status {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-hero-status p {
+  margin: 0;
+}
+
+.dsh-moneypal-balance-hero-retry {
+  margin-top: 4px;
+}
+
+/* 手机面板让每项金额使用整行，支出控件保留足够的触控高度。 */
+@container dsh-moneypal-panel (width < 600px) {
+  .dsh-moneypal-balance-hero {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .dsh-moneypal-balance-hero-pane {
+    grid-row: auto;
+    grid-template-rows: auto;
+    padding: 15px 19px 9px;
+  }
+
+  .dsh-moneypal-balance-hero-total {
+    font-size: 2.125rem;
+  }
+}
+
+.dsh-moneypal-balance-hero-scope {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--dsh-moneypal-overview-note);
+}
+
+.dsh-moneypal-balance-hero-breakdown {
+  flex-basis: 100%;
+  border-top: 1px solid #ffffff60;
+  font-size: var(--dsh-moneypal-overview-note);
+}
+
+.dsh-moneypal-balance-hero-breakdown summary {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-hero-breakdown summary:focus-visible {
+  outline-color: #fff;
+}
+
+.dsh-moneypal-balance-overview-currency {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 8px;
+}
+
+.dsh-moneypal-balance-overview-currency select {
+  min-block-size: 44px;
+}
+
+.dsh-moneypal-balance-overview-breakdowns {
+  min-inline-size: 0;
+  display: grid;
+  gap: inherit;
+  align-items: start;
+}
+
+@container dsh-moneypal-panel (min-width: 1024px) {
+  .dsh-moneypal-balance-overview-breakdowns-paired {
+    grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
+  }
+
+  .dsh-moneypal-balance-overview-breakdowns-paired .dsh-moneypal-balance-asset-plot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dsh-moneypal-balance-account-scope {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 16px;
+}
+
+.dsh-moneypal-balance-account-scope > button {
+  justify-self: start;
+}
+
+.dsh-moneypal-balance-account-scope h2,
+.dsh-moneypal-balance-account-scope-period {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-account-scope h2 {
+  font-size: max(19px, 1.1875rem);
+}
+
+.dsh-moneypal-balance-account-scope-period,
+.dsh-moneypal-balance-account-scope-actions span {
+  color: var(--dsh-moneypal-balance-muted);
+}
+
+.dsh-moneypal-balance-account-scope-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+
+.dsh-moneypal-balance-account-scope-actions .dsh-moneypal-balance-asset-control {
+  min-block-size: 44px;
+}
+
+.dsh-moneypal-balance-asset-account-scope,
+.dsh-moneypal-balance-spend-status {
+  color: var(--dsh-moneypal-balance-muted);
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-asset-account-scope {
+  flex: 1 1 15rem;
+  margin: 0;
+}
+
+@container dsh-moneypal-panel (width < 480px) {
+  .dsh-moneypal-balance-asset-account-scope {
+    flex-basis: 100%;
+  }
+}
+
+.dsh-moneypal-balance-spend-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  font-size: var(--dsh-moneypal-overview-note);
+}
+
+.dsh-moneypal-balance-spend-status p {
+  margin: 0;
+}
+
+.dsh-moneypal-balance-spend-status button {
+  min-height: 44px;
+}
+
+/* 窄屏保留币种、账户路径和警示的字号下限。 */
+@container dsh-moneypal-panel (width < 768px) {
+  .dsh-moneypal-balance-overview {
+    --dsh-moneypal-overview-detail: var(--dsh-moneypal-overview-text);
+  }
+}
+
+.dsh-moneypal-balance-overview :is(.dsh-moneypal-balance-currency, .dsh-moneypal-balance-path, .dsh-moneypal-balance-amount-warning),
+.dsh-moneypal-balance-overview .dsh-moneypal-balance-account-values .dsh-moneypal-balance-currency {
+  font-size: var(--dsh-moneypal-overview-detail);
+}
+
+.dsh-moneypal-balance-spend-head .dsh-moneypal-balance-filters {
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.dsh-moneypal-balance-spend-head .dsh-moneypal-balance-filter-label {
+  font-size: var(--dsh-moneypal-overview-detail);
+}
+
+.dsh-moneypal-balance-spend-head .dsh-moneypal-balance-filter-select {
+  min-block-size: 44px;
+  font-size: var(--dsh-moneypal-overview-text);
+}
+
+.dsh-moneypal-balance-spend > .dsh-moneypal-balance-caption-line {
+  margin: 0;
+}
+
+.dsh-moneypal-balance-spend-categories {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.dsh-moneypal-balance-spend-children {
+  margin-inline-start: 10px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--dsh-moneypal-balance-line);
+}
+
+.dsh-moneypal-balance-spend-chart-note {
+  margin: 12px 0 0;
+  color: var(--dsh-moneypal-balance-muted);
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-spend-category-row .dsh-moneypal-balance-amount-value,
+.dsh-moneypal-balance-spend-path {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-spend-scope {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-block-end: 12px;
+}
+
+.dsh-moneypal-balance-spend-scope .dsh-moneypal-balance-state-action {
+  min-height: 44px;
+}
+
+.dsh-moneypal-balance-refund-heading {
+  margin: 16px 0 0;
+  font-size: inherit;
+}
+
+.dsh-moneypal-balance-refund-entry {
+  align-items: center;
+  text-align: start;
+}
+.dsh-moneypal-balance-refund-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* 账户总览原型在 DSH 面板中的布局与控件。 */
+.dsh-moneypal-balance-page {
+  --dsh-moneypal-ledger-page: light-dark(#f8faff, var(--dsh-moneypal-balance-surface));
+  --dsh-moneypal-ledger-card: light-dark(#fff, var(--dsw-alias-bg-layer-2, Canvas));
+  --dsh-moneypal-ledger-border: light-dark(#e2e8f2, var(--dsh-moneypal-balance-line));
+  --dsh-moneypal-ledger-ink: light-dark(#17243d, var(--dsh-moneypal-balance-ink));
+  --dsh-moneypal-ledger-muted: light-dark(#465875, var(--dsh-moneypal-balance-muted));
+  --dsh-moneypal-ledger-accent: light-dark(#1556e8, var(--dsh-moneypal-balance-accent));
+  --dsh-moneypal-ledger-control: light-dark(#cbd7e9, var(--dsh-moneypal-balance-line));
+}
+
+.dsh-moneypal-balance-page:has(.dsh-moneypal-balance-overview) {
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-page:has(.dsh-moneypal-balance-overview)
+  :is(.dsh-moneypal-balance-toolbar, .dsh-moneypal-balance-tabs, .dsh-moneypal-balance-footer) {
+  background: var(--dsh-moneypal-ledger-card);
+}
+
+.dsh-moneypal-balance-header-main {
+  min-block-size: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 30px;
+}
+
+.dsh-moneypal-balance-ledger-line {
+  max-inline-size: min(100%, 24rem);
+  min-inline-size: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dsh-moneypal-balance-overview {
+  color: var(--dsh-moneypal-ledger-ink);
+  font-family: Inter, "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  gap: 20px;
+}
+
+.dsh-moneypal-balance-overview-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.dsh-moneypal-balance-overview-heading h1 {
+  margin: 0;
+  font-size: 1.875rem;
+  line-height: 1.3;
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+
+.dsh-moneypal-balance-overview-heading time,
+.dsh-moneypal-balance-overview-currency {
+  color: var(--dsh-moneypal-ledger-muted);
+}
+
+.dsh-moneypal-balance-overview-heading time {
+  display: inline-block;
+  margin-block-start: 5px;
+}
+
+.dsh-moneypal-balance-overview-section,
+.dsh-moneypal-balance-hero {
+  border-color: var(--dsh-moneypal-ledger-border);
+  border-radius: 16px;
+  background: var(--dsh-moneypal-ledger-card);
+}
+
+.dsh-moneypal-balance-overview-section h2 {
+  color: inherit;
+  font-weight: 730;
+  letter-spacing: -.012em;
+}
+
+.dsh-moneypal-balance-hero-pane-spend {
+  border-inline-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-hero-heading {
+  min-block-size: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.dsh-moneypal-balance-hero-caption {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.dsh-moneypal-balance-hero-unit {
+  margin-inline-start: 8px;
+  font-weight: 600;
+  color: #d5e5ff;
+}
+
+.dsh-moneypal-balance-hero-compare-line,
+.dsh-moneypal-balance-hero-scope {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.dsh-moneypal-balance-hero-compare-line {
+  font-size: .875rem;
+  color: var(--dsh-moneypal-ledger-muted);
+}
+
+.dsh-moneypal-balance-hero-compare-line .dsh-moneypal-balance-amount-value {
+  color: light-dark(#167251, var(--dsh-moneypal-balance-live));
+}
+
+.dsh-moneypal-balance-hero-compare-line.dsh-moneypal-balance-period-comparison-increase .dsh-moneypal-balance-amount-value {
+  color: light-dark(#a93a43, var(--dsh-moneypal-balance-warn));
+}
+
+.dsh-moneypal-balance-hero-scope {
+  color: var(--dsh-moneypal-ledger-muted);
+  padding-block-start: 4px;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-hero-scope {
+  color: #dce9ff;
+}
+
+.dsh-moneypal-balance-hero-disclosure,
+.dsh-moneypal-balance-hero-breakdown {
+  order: 1;
+  flex-basis: 100%;
+  margin-block-start: 4px;
+}
+
+.dsh-moneypal-balance-hero-disclosure {
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-hero-disclosure {
+  border-color: #ffffff60;
+}
+
+.dsh-moneypal-balance-hero-spend-categories {
+  display: none;
+  order: 2;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dsh-moneypal-ledger-accent);
+  font: inherit;
+  font-size: var(--dsh-moneypal-overview-note);
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-hero-spend-categories:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dsh-moneypal-balance-hero-spend-categories:focus-visible,
+.dsh-moneypal-balance-spend-head h2:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+
+@container dsh-moneypal-panel (width < 1024px) {
+  .dsh-moneypal-balance-hero-spend-categories {
+    display: inline-flex;
+  }
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-hero-compare-line {
+  color: #dce9ff;
+}
+
+.dsh-moneypal-balance-hero-pane-net .dsh-moneypal-balance-hero-compare-line .dsh-moneypal-balance-amount-value {
+  color: #fff;
+}
+
+.dsh-moneypal-balance-hero-disclosure summary,
+.dsh-moneypal-balance-hero-breakdown summary,
+.dsh-moneypal-balance-asset-filters summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  list-style: none;
+  font-weight: 650;
+}
+
+.dsh-moneypal-balance-hero-disclosure summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dsh-moneypal-balance-hero-disclosure summary::-webkit-details-marker,
+.dsh-moneypal-balance-hero-breakdown summary::-webkit-details-marker,
+.dsh-moneypal-balance-asset-filters summary::-webkit-details-marker {
+  display: none;
+}
+
+.dsh-moneypal-balance-hero-disclosure[open] summary svg,
+.dsh-moneypal-balance-hero-breakdown[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.dsh-moneypal-balance-overview .dsh-moneypal-balance-filter-select,
+.dsh-moneypal-balance-overview-control {
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--dsh-moneypal-ledger-control);
+  border-radius: 10px;
+  background: var(--dsh-moneypal-ledger-card);
+  color: var(--dsh-moneypal-ledger-ink);
+  font-weight: 650;
+}
+
+.dsh-moneypal-balance-overview .dsh-moneypal-balance-filter-select:hover,
+.dsh-moneypal-balance-overview-control:hover {
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-asset-filters summary.dsh-moneypal-balance-overview-control {
+  padding-block: 0;
+}
+
+.dsh-moneypal-balance-asset-head .dsh-moneypal-balance-amount-value {
+  color: var(--dsh-moneypal-ledger-ink);
+  font-weight: 730;
+}
+
+.dsh-moneypal-balance-asset-filter-panel {
+  padding: 8px 12px;
+  border: 1px solid var(--dsh-moneypal-ledger-border);
+  border-radius: 10px;
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-asset-chart-style {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dsh-moneypal-balance-asset-distribution .dsh-moneypal-balance-asset-plot-strip {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.dsh-moneypal-balance-asset-strip {
+  display: flex;
+  block-size: 31px;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-asset-strip > span {
+  flex-basis: 0;
+  min-inline-size: 0;
+}
+
+.dsh-moneypal-balance-asset-legend-row {
+  grid-template-columns: 9px minmax(0, 1fr) minmax(0, auto) minmax(24px, auto) 12px;
+  min-block-size: 46px;
+  color: inherit;
+}
+
+.dsh-moneypal-balance-asset-legend-row i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.dsh-moneypal-balance-asset-legend li:last-child button,
+.dsh-moneypal-balance-spend-categories li:last-child > button {
+  border-bottom: 0;
+}
+
+.dsh-moneypal-balance-row-share,
+.dsh-moneypal-balance-row-chevron {
+  color: var(--dsh-moneypal-ledger-muted);
+}
+
+.dsh-moneypal-balance-row-share {
+  font-size: .8125rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-moneypal-balance-row-chevron {
+  inline-size: 12px;
+  block-size: 12px;
+  flex: none;
+}
+
+.dsh-moneypal-balance-hero :is(.dsh-moneypal-balance-row-chevron),
+.dsh-moneypal-balance-asset-filters .dsh-moneypal-balance-row-chevron {
+  color: currentColor;
+}
+
+.dsh-moneypal-balance-spend-head {
+  display: grid;
+  gap: 2px;
+}
+
+.dsh-moneypal-balance-spend-head .dsh-moneypal-balance-spend-chart-note {
+  margin-block-start: 4px;
+}
+
+.dsh-moneypal-balance-spend-category-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(24px, auto) 12px;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 52px;
+}
+
+.dsh-moneypal-balance-spend-category-label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-spend-category-bar {
+  display: block;
+  block-size: 3px;
+  border-radius: 999px;
+  background: var(--dsh-moneypal-ledger-accent);
+}
+
+.dsh-moneypal-balance-spend-category-row .dsh-moneypal-balance-amount {
+  text-align: end;
+  justify-content: end;
+}
+
+.dsh-moneypal-balance-account-scope-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsh-moneypal-ledger-accent);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-account-scope-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@container dsh-moneypal-panel (width < 600px) {
+  .dsh-moneypal-balance-header-main {
+    min-block-size: 55px;
+    column-gap: 16px;
+  }
+
+  .dsh-moneypal-balance-tabs {
+    gap: 12px;
+  }
+
+  .dsh-moneypal-balance-ledger-name {
+    font-size: 1.125rem;
+  }
+
+  .dsh-moneypal-balance-hero-pane-spend {
+    border-inline-start: 0;
+  }
+
+  .dsh-moneypal-balance-overview-heading h1 {
+    font-size: 1.625rem;
+  }
+
+  .dsh-moneypal-balance-overview-breakdowns {
+    gap: 14px;
+  }
+}
+
+@container dsh-moneypal-assets (width < 15em) {
+  .dsh-moneypal-balance-asset-legend-row {
+    grid-template-columns: 9px minmax(0, 1fr) minmax(24px, auto) 12px;
+    column-gap: 6px;
+  }
+
+  .dsh-moneypal-balance-asset-legend-row > .dsh-moneypal-balance-asset-path {
+    grid-column: 2 / -1;
+  }
+
+  .dsh-moneypal-balance-asset-legend-row > .dsh-moneypal-balance-amount {
+    grid-column: 2;
+    justify-content: start;
+  }
+}
+
+/* 资金明细与账户总览共享账本的表面、文字和控件色。 */
+.dsh-moneypal-balance-page:has(.dsh-moneypal-balance-transactions-page) {
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-page:has(.dsh-moneypal-balance-transactions-page)
+  :is(.dsh-moneypal-balance-toolbar, .dsh-moneypal-balance-tabs, .dsh-moneypal-balance-footer) {
+  background: var(--dsh-moneypal-ledger-card);
+}
+
+.dsh-moneypal-balance-transactions-page {
+  color: var(--dsh-moneypal-ledger-ink);
+  font-family: Inter, "SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.dsh-moneypal-balance-transactions-top,
+.dsh-moneypal-balance-transactions-summary-head,
+.dsh-moneypal-balance-transactions-summary-foot,
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-date-group {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 14px;
+}
+
+.dsh-moneypal-balance-transactions-top {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block-end: 16px;
+}
+
+.dsh-moneypal-balance-transactions-top h1 {
+  margin: 0;
+  font-size: 1.875rem;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+
+.dsh-moneypal-balance-transactions-period,
+.dsh-moneypal-balance-transactions-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.dsh-moneypal-balance-transactions-period {
+  gap: 4px;
+}
+
+.dsh-moneypal-balance-transactions-range {
+  margin-block-end: 14px;
+}
+
+.dsh-moneypal-balance-transactions-period .dsh-moneypal-balance-row-chevron {
+  width: 16px;
+  height: 16px;
+}
+
+.dsh-moneypal-balance-transactions-period .dsh-moneypal-balance-period-step:first-child .dsh-moneypal-balance-row-chevron {
+  transform: rotate(180deg);
+}
+
+.dsh-moneypal-balance-transactions-page :is(.dsh-moneypal-balance-filter-select, .dsh-moneypal-balance-filter-date, .dsh-moneypal-balance-filter-search),
+.dsh-moneypal-balance-period-step {
+  min-block-size: 44px;
+  min-inline-size: 0;
+  border: 1px solid var(--dsh-moneypal-ledger-control);
+  border-radius: 10px;
+  background: var(--dsh-moneypal-ledger-card);
+  color: inherit;
+  padding: 5px 10px;
+}
+
+.dsh-moneypal-balance-period-step {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-period-step:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.dsh-moneypal-balance-period-step:hover:not(:disabled),
+.dsh-moneypal-balance-transactions-category:hover {
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-transactions-summary,
+.dsh-moneypal-balance-transactions-list-panel,
+.dsh-moneypal-balance-transactions-analysis,
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx-detail,
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-detail-pane > .dsh-moneypal-balance-state-message {
+  border: 1px solid var(--dsh-moneypal-ledger-border);
+  border-radius: 16px;
+  background: var(--dsh-moneypal-ledger-card);
+}
+
+.dsh-moneypal-balance-transactions-summary {
+  margin-block-end: 20px;
+}
+
+.dsh-moneypal-balance-transactions-summary-head,
+.dsh-moneypal-balance-transactions-summary-foot {
+  padding-inline: 20px;
+}
+
+.dsh-moneypal-balance-transactions-summary-head {
+  padding-block: 12px 0;
+}
+
+.dsh-moneypal-balance-transactions-summary-head h2,
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tape-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.dsh-moneypal-balance-transactions-summary-head > span {
+  text-align: end;
+}
+
+.dsh-moneypal-balance-transactions-summary-head > span,
+.dsh-moneypal-balance-transactions-summary-foot p,
+.dsh-moneypal-balance-transactions-stats dt,
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tape-head > span {
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .8125rem;
+}
+
+.dsh-moneypal-balance-transactions-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 12px 20px 15px;
+}
+
+.dsh-moneypal-balance-transactions-stats > div {
+  padding-inline: 20px;
+  min-inline-size: 0;
+}
+
+.dsh-moneypal-balance-transactions-stats > div:first-child {
+  padding-inline-start: 0;
+}
+
+.dsh-moneypal-balance-transactions-stats > div:last-child {
+  padding-inline-end: 0;
+}
+
+.dsh-moneypal-balance-transactions-stats > div + div {
+  border-inline-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-transactions-stats dd {
+  min-width: 0;
+  margin: 3px 0 0;
+}
+
+.dsh-moneypal-balance-transactions-stats :is(.dsh-moneypal-balance-amount, .dsh-moneypal-balance-amount-value) {
+  font-size: 1.5625rem;
+  font-weight: 750;
+  letter-spacing: -.025em;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-transactions-stats .dsh-moneypal-balance-currency {
+  font-size: .75rem;
+}
+
+.dsh-moneypal-balance-transactions-net .dsh-moneypal-balance-amount-value:not(.dsh-moneypal-balance-negative) {
+  color: var(--dsh-moneypal-ledger-accent);
+}
+
+.dsh-moneypal-balance-transactions-summary-foot {
+  align-items: center;
+  padding-block: 4px;
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-transactions-summary-foot p {
+  margin: 0;
+}
+
+.dsh-moneypal-balance-transactions-summary-foot > div {
+  min-inline-size: 0;
+  padding-block: 4px;
+}
+
+.dsh-moneypal-balance-transactions-comparison,
+.dsh-moneypal-balance-transactions-comparison .dsh-moneypal-balance-amount {
+  color: light-dark(#167251, var(--dsh-moneypal-balance-live));
+  font-size: inherit;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.dsh-moneypal-balance-transactions-increase,
+.dsh-moneypal-balance-transactions-increase .dsh-moneypal-balance-amount {
+  color: light-dark(#a93a43, var(--dsh-moneypal-balance-warn));
+}
+
+.dsh-moneypal-balance-transactions-analysis-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-block-size: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dsh-moneypal-ledger-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-transactions-analysis-trigger:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.dsh-moneypal-balance-transactions-analysis-trigger:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.dsh-moneypal-balance-period-step:focus-visible,
+.dsh-moneypal-balance-transactions-analysis-trigger:focus-visible,
+.dsh-moneypal-balance-transactions-category:focus-visible,
+.dsh-moneypal-balance-postings-head:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-workspace {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tape-head {
+  align-items: baseline;
+  min-block-size: 57px;
+  box-sizing: border-box;
+  padding: 14px 18px;
+}
+
+.dsh-moneypal-balance-transaction-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 18px 13px;
+  margin: 0;
+}
+
+.dsh-moneypal-balance-transaction-filters .dsh-moneypal-balance-filter-select {
+  inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-filter-select {
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.dsh-moneypal-balance-transaction-search {
+  position: relative;
+}
+
+.dsh-moneypal-balance-transaction-search .dsh-moneypal-balance-transaction-icon {
+  position: absolute;
+  inset-block-start: 13px;
+  inset-inline-start: 11px;
+  color: var(--dsh-moneypal-ledger-muted);
+  pointer-events: none;
+}
+
+.dsh-moneypal-balance-transaction-search .dsh-moneypal-balance-filter-search {
+  padding-inline-start: 36px;
+  font-size: .875rem;
+}
+
+.dsh-moneypal-balance-transaction-search .dsh-moneypal-balance-filter-search::placeholder {
+  color: var(--dsh-moneypal-ledger-muted);
+  opacity: 1;
+}
+
+.dsh-moneypal-balance-transaction-filters .dsh-moneypal-balance-filter-label {
+  position: absolute;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.dsh-moneypal-balance-transaction-filters :is(.dsh-moneypal-balance-effect-label, .dsh-moneypal-balance-transactions-category-filter) {
+  grid-column: 1 / -1;
+}
+
+.dsh-moneypal-balance-transactions-category-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 10px;
+  border-radius: 10px;
+  background: var(--dsh-moneypal-ledger-page);
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-date-group {
+  position: static;
+  padding: 9px 18px;
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+  background: var(--dsh-moneypal-ledger-page);
+  color: var(--dsh-moneypal-ledger-ink);
+  font-weight: 650;
+  font-size: .8125rem;
+}
+
+.dsh-moneypal-balance-day-totals {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-width: 0;
+  color: var(--dsh-moneypal-ledger-muted);
+  font-weight: 400;
+  font-size: .75rem;
+  text-align: end;
+}
+
+.dsh-moneypal-balance-day-totals .dsh-moneypal-balance-amount {
+  font-size: inherit;
+}
+
+.dsh-moneypal-balance-day-rows {
+  list-style: none;
+  margin: 0;
+  padding-inline: 12px;
+}
+
+.dsh-moneypal-balance-day-rows li + li {
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(0, .57fr) minmax(0, max-content) 14px;
+  gap: 10px;
+  inline-size: 100%;
+  min-block-size: 62px;
+  margin: 3px 0;
+  padding: 7px 6px;
+  border-radius: 9px;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx-name {
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.dsh-moneypal-balance-transactions-page :is(.dsh-moneypal-balance-tx-source, .dsh-moneypal-balance-tx-account) {
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-tx-account-inline,
+.dsh-moneypal-balance-tx-meta-account-only {
+  display: none;
+}
+
+.dsh-moneypal-balance-tx .dsh-moneypal-balance-tx-side {
+  max-width: none;
+  min-width: 0;
+}
+
+.dsh-moneypal-balance-tx > .dsh-moneypal-balance-row-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--dsh-moneypal-ledger-muted);
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx-pressed {
+  background: light-dark(#edf2fb, var(--dsh-moneypal-balance-hover));
+  box-shadow: inset 0 0 0 1px var(--dsh-moneypal-ledger-control);
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx-side .dsh-moneypal-balance-amount {
+  font-size: .875rem;
+  font-weight: 750;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-tx-positive .dsh-moneypal-balance-amount-value {
+  color: light-dark(#167251, var(--dsh-moneypal-balance-live));
+}
+
+.dsh-moneypal-balance-tx-glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 9px;
+  background: light-dark(#edf2fb, var(--dsh-moneypal-balance-hover));
+  color: var(--dsh-moneypal-ledger-accent);
+}
+
+.dsh-moneypal-balance-tx-pressed .dsh-moneypal-balance-tx-glyph {
+  background: var(--dsh-moneypal-ledger-card);
+}
+
+.dsh-moneypal-balance-transaction-icon {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-pager {
+  margin: 0;
+  padding: 12px;
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx-detail {
+  margin-block-start: 0;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-postings-head {
+  min-block-size: 44px;
+  padding-block: 11px;
+  color: var(--dsh-moneypal-ledger-accent);
+  cursor: pointer;
+}
+
+.dsh-moneypal-balance-transactions-analysis {
+  padding: 0 16px 10px;
+}
+
+.dsh-moneypal-balance-transactions-analysis .dsh-moneypal-balance-transactions-summary-head {
+  padding-inline: 0;
+}
+
+.dsh-moneypal-balance-transactions-analysis > p {
+  margin: 0 0 8px;
+  font-size: .8125rem;
+  color: var(--dsh-moneypal-ledger-muted);
+}
+
+.dsh-moneypal-balance-transactions-category {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) 16px;
+  align-items: center;
+  gap: 4px 8px;
+  min-block-size: 48px;
+  inline-size: 100%;
+  padding: 6px 2px;
+  border: 0;
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-transactions-category small {
+  display: block;
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .75rem;
+}
+
+.dsh-moneypal-balance-transactions-category-track {
+  grid-column: 1 / -1;
+  margin-block: 2px;
+  block-size: 3px;
+  border-radius: 999px;
+  background: light-dark(#edf2fb, var(--dsh-moneypal-balance-hover));
+}
+
+.dsh-moneypal-balance-transactions-category-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--dsh-moneypal-ledger-accent);
+}
+
+@container dsh-moneypal-panel (max-width: 920px) {
+  .dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx {
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, max-content) 14px;
+  }
+
+  .dsh-moneypal-balance-tx-account {
+    display: none;
+  }
+
+  .dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tx-meta,
+  .dsh-moneypal-balance-tx-account-inline {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+
+  .dsh-moneypal-balance-tx-category,
+  .dsh-moneypal-balance-tx-account-text {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dsh-moneypal-balance-tx-meta:not(.dsh-moneypal-balance-tx-meta-account-only) .dsh-moneypal-balance-tx-account-inline {
+    flex: 0 0 auto;
+    max-inline-size: 52%;
+  }
+
+  .dsh-moneypal-balance-transaction-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dsh-moneypal-balance-transaction-filters .dsh-moneypal-balance-filter-grow {
+    grid-column: 1 / -1;
+  }
+}
+
+@container dsh-moneypal-panel (max-width: 767.99px) {
+  .dsh-moneypal-balance-content-workspace {
+    padding-inline: 18px;
+  }
+
+  .dsh-moneypal-balance-transactions-top h1 {
+    font-size: 1.625rem;
+  }
+
+  .dsh-moneypal-balance-day-rows {
+    padding-inline: 7px;
+  }
+
+  .dsh-moneypal-balance-transactions-summary-foot .dsh-moneypal-balance-transactions-analysis-trigger svg {
+    display: none;
+  }
+
+  .dsh-moneypal-balance-transactions-summary-head,
+  .dsh-moneypal-balance-transactions-summary-foot,
+  .dsh-moneypal-balance-transactions-stats,
+  .dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tape-head,
+  .dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-date-group,
+  .dsh-moneypal-balance-transaction-filters {
+    padding-inline: 12px;
+  }
+
+  .dsh-moneypal-balance-transactions-stats > div {
+    padding-inline: 7px;
+  }
+
+  .dsh-moneypal-balance-transactions-stats :is(.dsh-moneypal-balance-amount, .dsh-moneypal-balance-amount-value) {
+    font-size: 1.1875rem;
+  }
+}
+
+.dsh-moneypal-balance-transactions-list-panel > .dsh-moneypal-balance-state-message,
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-detail-pane > .dsh-moneypal-balance-state-message {
+  padding: 16px;
+}
+
+.dsh-moneypal-balance-postings-rows {
+  display: grid;
+  gap: 10px;
+}
+
+.dsh-moneypal-balance-transactions-page details.dsh-moneypal-balance-postings {
+  display: block;
+  padding-block-start: 0;
+}
+
+.dsh-moneypal-balance-transactions-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+
+.dsh-moneypal-balance-transactions-period {
+  gap: 0;
+}
+
+.dsh-moneypal-balance-transactions-period > .dsh-moneypal-balance-filter-select {
+  border-inline-width: 0;
+  border-radius: 0;
+}
+
+.dsh-moneypal-balance-transactions-period > .dsh-moneypal-balance-period-step:first-child {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.dsh-moneypal-balance-transactions-period > .dsh-moneypal-balance-period-step:last-child {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.dsh-moneypal-balance-day-weekday {
+  margin-inline-start: 8px;
+  color: var(--dsh-moneypal-ledger-muted);
+  font-weight: 400;
+}
+
+.dsh-moneypal-balance-tx-detail .dsh-moneypal-balance-transaction-detail-head {
+  padding: 0 0 12px;
+}
+
+.dsh-moneypal-balance-transaction-detail-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  margin-block-end: 12px;
+  border-radius: 12px;
+  background: light-dark(#edf2fb, var(--dsh-moneypal-balance-hover));
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-transaction-detail-hero h3 {
+  font-size: 1rem;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.dsh-moneypal-balance-transaction-detail-hero p {
+  margin: 3px 0 0;
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .8125rem;
+}
+
+.dsh-moneypal-balance-transaction-detail-amount {
+  text-align: end;
+  min-inline-size: 0;
+}
+
+.dsh-moneypal-balance-transaction-detail-amount .dsh-moneypal-balance-detail-total-label {
+  display: block;
+}
+
+.dsh-moneypal-balance-transaction-detail-amount :is(.dsh-moneypal-balance-amount, .dsh-moneypal-balance-amount-value) {
+  font-size: 1.25rem;
+  font-weight: 750;
+  white-space: normal;
+}
+
+
+.dsh-moneypal-balance-detail-simple-flow .dsh-moneypal-balance-flow-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-block: 16px;
+}
+
+.dsh-moneypal-balance-flow-list > .dsh-moneypal-balance-transaction-icon {
+  color: var(--dsh-moneypal-ledger-accent);
+}
+
+.dsh-moneypal-balance-flow-list-label {
+  margin-block-end: 4px;
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .8125rem;
+}
+
+.dsh-moneypal-balance-flow-list-item {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-flow-list-item:hover,
+.dsh-moneypal-balance-detail-simple-flow:has(.dsh-moneypal-balance-postings[open]) .dsh-moneypal-balance-flow-list-item[aria-pressed="true"] {
+  background: var(--dsh-moneypal-ledger-page);
+}
+
+.dsh-moneypal-balance-flow-list-item:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+
+.dsh-moneypal-balance-flow-list-account {
+  font-weight: 650;
+}
+
+.dsh-moneypal-balance-flow-list-item .dsh-moneypal-balance-amount {
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .8125rem;
+  white-space: normal;
+}
+
+.dsh-moneypal-balance-detail-simple-flow:not(:has(.dsh-moneypal-balance-postings[open])) .dsh-moneypal-balance-branch {
+  display: none;
+}
+
+.dsh-moneypal-balance-transaction-detail-amount .dsh-moneypal-balance-amount-value {
+  font-size: 1.4375rem;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-postings-head {
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-detail-back {
+  padding-inline: 4px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--dsh-moneypal-ledger-accent);
+  font-weight: 700;
+}
+
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-detail-back .dsh-moneypal-balance-row-chevron {
+  inline-size: 16px;
+  block-size: 16px;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
+
+.dsh-moneypal-balance-tx-detail.dsh-moneypal-balance-detail-simple-flow .dsh-moneypal-balance-postings-rows {
+  gap: 0;
+}
+
+.dsh-moneypal-balance-detail-simple-flow .dsh-moneypal-balance-postings-rows .dsh-moneypal-balance-posting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: baseline;
+  min-block-size: 44px;
+  gap: 8px;
+  padding: 8px 4px;
+  border-block-start: 1px solid var(--dsh-moneypal-ledger-border);
+}
+
+.dsh-moneypal-balance-detail-simple-flow .dsh-moneypal-balance-posting-units {
+  text-align: end;
+}
+
+.dsh-moneypal-balance-detail-simple-flow .dsh-moneypal-balance-posting-units .dsh-moneypal-balance-amount {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dsh-moneypal-balance-detail-simple-flow .dsh-moneypal-balance-posting-extra {
+  grid-column: 1 / -1;
+}
+
+/* 流水摘要的统计范围先于金额；条件与筛选控件共享既有配色。 */
+.dsh-moneypal-balance-transactions-summary-scope {
+  margin: 6px 20px 0;
+  font-size: .8125rem;
+  color: var(--dsh-moneypal-ledger-muted);
+}
+.dsh-moneypal-balance-transaction-conditions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.dsh-moneypal-balance-transaction-conditions button,
+.dsh-moneypal-balance-transaction-filter-disclosure summary {
+  min-block-size: 44px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--dsh-moneypal-ledger-control);
+  border-radius: 10px;
+  background: var(--dsh-moneypal-ledger-card);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.dsh-moneypal-balance-transaction-conditions button:focus-visible,
+.dsh-moneypal-balance-transaction-filter-disclosure summary:focus-visible {
+  outline: 2px solid var(--dsh-moneypal-balance-focus);
+  outline-offset: 2px;
+}
+.dsh-moneypal-balance-transaction-filter-disclosure { min-inline-size: 0; }
+.dsh-moneypal-balance-transaction-filter-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block-start: 8px;
+}
+@container dsh-moneypal-panel (max-width: 767.99px) {
+  .dsh-moneypal-balance-transactions-top h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .dsh-moneypal-balance-transactions-top { margin-block-end: 8px; }
+  .dsh-moneypal-balance-transactions-summary { margin-block-end: 10px; }
+  .dsh-moneypal-balance-transactions-summary-head { flex-wrap: wrap; gap: 2px 8px; }
+  .dsh-moneypal-balance-transactions-summary-scope { margin-inline: 12px; }
+  .dsh-moneypal-balance-transactions-summary-foot { flex-wrap: wrap; gap: 0 8px; }
+  .dsh-moneypal-balance-transaction-filters { grid-template-columns: minmax(0, 1fr) auto; }
+  .dsh-moneypal-balance-transaction-filters .dsh-moneypal-balance-filter-grow { grid-column: auto; }
+  .dsh-moneypal-balance-transaction-filter-disclosure[open] { grid-column: 1 / -1; }
+}
+
+/* 标题区按条件、总笔数的顺序阅读；长条件可换行。 */
+.dsh-moneypal-balance-transactions-page .dsh-moneypal-balance-tape-head {
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+.dsh-moneypal-balance-tape-head .dsh-moneypal-balance-transaction-conditions {
+  min-inline-size: 0;
+  align-items: center;
+  color: var(--dsh-moneypal-ledger-muted);
+  font-size: .8125rem;
+}
+.dsh-moneypal-balance-transaction-conditions button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dsh-moneypal-balance-transaction-count { white-space: nowrap; }
