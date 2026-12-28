@@ -17,3 +17,10 @@ src/prototypes/
 .zcode/
 demos/
 docs/demo
+.claude/
+.codex/
+.github/agents/
+.github/hooks/
+.github/skills/
+.impeccable/
+.video_agent/

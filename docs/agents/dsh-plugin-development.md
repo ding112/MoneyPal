@@ -2,7 +2,7 @@
 
 本文件是本仓库 DSH 插件开发的唯一权威规范，覆盖依赖边界、服务访问、注册语义、工具契约、错误边界和验证流程。修改插件入口、服务注入、工具契约、宿主注册、运行时依赖或发布流程前，必须先阅读本文并按其执行。
 
-规范以当前安装的 DSH（0.2.1-rc.2）与 Cordis（4.0.5，随 DSH vendor 提供）的实际行为为准。外部文章、剪藏和针对旧 RC 版本的经验只作参考；升级 DSH 后必须重新核对实际 API，再更新本文与 `src/` 中的本地类型。本次已按 0.2.1-rc.2 核对服务注入与 RPC 接点；Agent 预设快照的 0.2.1 同步仍是独立待办（见“DSH Web Agent 预设”）。
+本规范的服务注入与 RPC 接点按 2026-12 实际安装的 DSH 与 Cordis（随 DSH vendor 提供）核对；Agent 预设快照已于 2026-12-28 对齐 `@deepseek-ai/dsh-web-app@0.4.0-rc.1`（见“DSH Web Agent 预设”）。升级 DSH 后必须重新核对实际 API，再更新本文与 `src/` 中的本地类型；外部文章、剪藏和针对旧 RC 版本的经验只作参考。新版 MoneyPal 最低支持 DSH `0.4.0-rc.1`。使用更早版本时，请先升级 DSH 再安装新版插件。
 
 ## 依赖边界
 
@@ -35,8 +35,8 @@
 
 - DSH Web 自 `0.1.7-rc.2` 起通过 `@deepseek-ai/dsh-agent-preset` 声明 Agent 预设；旧 `$DSH_HOME/.agent-presets/<id>/` 文件目录不再加载。本仓库仅支持声明式布局。
 - MoneyPal 预设随 `dsh-moneypal` bundle 发布，补丁顺序为宿主 `cordis.patch.yml` 后接 `presets/moneypal.patch.yml`。不得覆盖 `preset-standard`；MoneyPal 预设必须保留被支持 DSH 版本的 standard 插件列表、嵌套分组、隔离设置与禁用条件，再附加 MoneyPal 工具。
-- 预设文件是 DSH `@deepseek-ai/dsh-web-app/presets/standard.patch.yml` 的版本快照。升级 DSH 时必须逐项核对该文件并同步快照，验证 bundle 能被 DSH 组合和新会话加载；发布产物必须包含声明补丁。
-- 0.2.1-rc.2 的 standard 快照包含 `time-context`、`tool-schedule`、`tool-plugin-market`；当前 `presets/moneypal.patch.yml` 仍以 `dsh-moneypal-time-context` 承载 time-context，且缺少 `tool-schedule` 与 `tool-plugin-market`，升级预设时必须逐项同步后再做发布 UI 验收。
+- 预设文件是 `@deepseek-ai/dsh-web-app` 的 standard 预设版本快照加 MoneyPal 固定增量，由 `npm run preset:sync` 从 `scripts/preset/source.json` 固定的精确版本生成，输出到 `presets/moneypal.patch.yml`；不得手工编辑生成结果。升级 DSH 时显式更新 source.json 的包名、精确版本、官方下载地址与两个摘要，重新同步并用 git diff 逐项核对上游变化与 MoneyPal 例外（重点：定时任务、插件市场、官方 Skill 目录、子 Agent 参数、计划模式提示词、Cordis 与文档工具），验证 bundle 能被 DSH 组合和新会话加载；发布产物必须包含声明补丁。
+- 0.4.0-rc.1 的 standard 基线包含 `time-context`、`tool-schedule`、`tool-plugin-market`，并把子 Agent 的 `tool-subagent`、`tool-subagent-control`、`tool-subagent-fork` 提升为顶层插件（上游已移除 delegation 分组及 `workflow-ptc`、`tool-workflow`，新增 `progress-updates`）；MoneyPal 保留官方 `time-context` ID 并原位设置 `Asia/Shanghai` 时区，时间上下文只出现一次。历史快照曾基于 `0.1.7-rc.2`（当时以 `dsh-moneypal-time-context` 承载时间上下文，且缺少 `tool-schedule` 与 `tool-plugin-market`）与 `0.3.0-rc.3`（当时子 Agent 仍挂在 delegation 分组下），这些布局已退役。
 - 安装 bundle 后在新会话中选择 MoneyPal；宿主如提示无法热加载，再按提示重启。`install-preset` 和 `uninstall-preset` 仅为只读兼容命令，不创建、修改或删除 profile 文件；卸载通过移除 bundle 完成。旧目录不自动清理。
 - MoneyPal 运行时与预设注册无关。使用前运行 `runtime-status`；只有 `available` 或 `compatible` 不是 `true` 时才运行 `setup-runtime`。发布门禁仍按本文件验证流程显式准备运行时。
 

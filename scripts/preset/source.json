@@ -1,0 +1,7 @@
+{
+  "package": "@deepseek-ai/dsh-web-app",
+  "version": "0.4.0-rc.1",
+  "tarballUrl": "https://registry.npmjs.org/@deepseek-ai/dsh-web-app/-/dsh-web-app-0.4.0-rc.1.tgz",
+  "integrity": "sha512-jZaCVYR5jcc9h8WWKbWiykPBQn7GW1+bmqQ45G9GfGi8BaYAxMszSV9N6GnfzDT7aBGxDDma5PoYf9DIzitIWQ==",
+  "snapshotSha256": "9319099c4137596bee93ce923f8b87ccb5144d99ebdd8c72748cd8b70c834358"
+}

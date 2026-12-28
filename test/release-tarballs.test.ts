@@ -64,6 +64,10 @@ if (command === "install") {
   writeFileSync(join(target, "index.d.ts"), "export declare const fixture: boolean;\\n");
   writeFileSync(join(target, "README.md"), "fixture\\n");
   writeFileSync(join(target, "dist", "src", "finance", "bridge.py"), "fixture content\\n");
+  mkdirSync(join(target, "presets"), { recursive: true });
+  let presetContent = readFileSync(process.env.FAKE_PRESET_FILE, "utf8");
+  if (process.env.FAKE_NPM_TAMPER_PRESET === "1") presetContent = presetContent.replace("order: 10", "order: 11");
+  writeFileSync(join(target, "presets", "moneypal.patch.yml"), presetContent);
   cpSync(process.env.FAKE_CLIENT_DECLARATIONS, join(target, "dist", "src"), { recursive: true,
     filter: (path) => path.endsWith(".d.ts") || statSync(path).isDirectory() });
   writeFileSync(join(target, "dist", "src", "client.bundle.cjs"), "module.exports = {};\\n");
@@ -88,7 +92,7 @@ async function runTarballs(t: TestContext, extra: Record<string, string>) {
   try {
     const { stdout } = await execute(process.execPath, [join(workspace, "scripts", "release-tarballs.mjs")], {
       cwd: workspace,
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, MONEYPAL_TARBALL_OUTPUT: output, FAKE_CLIENT_DECLARATIONS: join(workspace, "dist", "src"), ...extra },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, MONEYPAL_TARBALL_OUTPUT: output, FAKE_CLIENT_DECLARATIONS: join(workspace, "dist", "src"), FAKE_PRESET_FILE: join(workspace, "packages", "dsh-moneypal", "presets", "moneypal.patch.yml"), ...extra },
     });
     return { code: 0, stdout, output };
   } catch (error) {
@@ -139,4 +143,12 @@ test("任一验收失败时不导出任何候选 tgz", async (t) => {
 
   assert.notEqual(result.code, 0);
   await assert.rejects(access(result.output), "验收失败时不得创建导出目录。");
+});
+
+test("安装后的预设与离线重建不一致时拒绝导出", async (t) => {
+  const result = await runTarballs(t, { FAKE_NPM_TAMPER_PRESET: "1" });
+
+  assert.notEqual(result.code, 0, result.stdout);
+  assert.match(result.stderr ?? "", /安装后的预设与离线重建逐字节不一致/u, "必须在导出前终止。");
+  await assert.rejects(access(result.output), "预设不一致时不得创建导出目录。");
 });

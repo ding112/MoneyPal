@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { exportTarballs, filesUnder, integrity } from "./release-utils.mjs";
+import { generateMoneyPalPreset } from "./preset/generate.mjs";
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -14,6 +15,10 @@ const expectedVersion = rootPackage.version;
 const output = process.env.MONEYPAL_TARBALL_OUTPUT;
 assert(typeof expectedVersion === "string" && expectedVersion.length > 0, "package.json 必须提供非空 version。");
 const temporary = await mkdtemp(join(tmpdir(), "moneypal-tarballs-"));
+
+// 离线重建完整预设声明，作为发布包内容的最终权威（缺失或不一致直接终止）。
+const presetSource = JSON.parse(await readFile(join(root, "scripts", "preset", "source.json"), "utf8"));
+const rebuiltPreset = Buffer.from(generateMoneyPalPreset(await readFile(join(root, "scripts", "preset", "standard.patch.yml"), "utf8"), presetSource), "utf8");
 
 try {
   const packed = await Promise.all(packages.map(pack));
@@ -36,6 +41,9 @@ async function audit(item) {
   const required = ["README.md", "dist/src/finance/bridge.py", "dist/src/client.bundle.cjs"];
   required.forEach((file) => assert(item.files.includes(file), `${item.name} tarball 缺少 ${file}。`));
   item.files.forEach((file) => assert(!/^(?:test|src)\//u.test(file) && (!file.endsWith(".ts") || file.endsWith(".d.ts")) && !file.endsWith(".map"), `${item.name} tarball 包含开发残留 ${file}。`));
+  ["scripts/", "standard.patch.yml", "source.json"].forEach((artifact) => {
+    item.files.forEach((file) => assert(!file.includes(artifact), `${item.name} tarball 混入开发文件 ${file}。`));
+  });
   const install = join(temporary, `${item.name}-install`);
   await mkdir(install, { recursive: true });
   await run("npm", ["init", "--yes"], install);
@@ -44,6 +52,13 @@ async function audit(item) {
   await access(join(packageDirectory, "package.json"));
   const manifest = JSON.parse(await readFile(join(packageDirectory, "package.json"), "utf8"));
   assert(manifest.version === expectedVersion, `${item.name} 隔离安装的版本错误。`);
+  ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies"].forEach((field) => {
+    assert(manifest[field] === undefined, `${item.name} 安装包声明了依赖字段 ${field}。`);
+  });
+  const installedPreset = join(packageDirectory, "presets", "moneypal.patch.yml");
+  const installed = await readFile(installedPreset).catch(() => null);
+  assert(installed !== null, `${item.name} 安装包缺少 presets/moneypal.patch.yml。`);
+  assert(installed.equals(rebuiltPreset), `${item.name} 安装后的预设与离线重建逐字节不一致。`);
   await assertNoSourceMaps(packageDirectory, item.name);
   await run(process.execPath, [join(install, "node_modules", ".bin", item.name), "runtime-status"], install);
   await assertExportsLoadable(install, item.name, manifest.exports);

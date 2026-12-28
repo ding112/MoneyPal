@@ -4,7 +4,9 @@ MoneyPal 的 DSH Web 插件。它为当前账本工作区提供六个只读财�
 
 ## 安装
 
-前置条件：Node.js 22.18+、DSH 0.2.1-rc.2 或更新版本的 Web profile，以及可用的 MoneyPal 运行时。
+使用 DSH `0.4.0-rc.1` 或更新版本的 Web profile，并准备可用的 MoneyPal 运行时。使用更早版本时，请先升级 DSH。DSH `0.2.x` 用户也可以继续使用 MoneyPal `1.1.0`。
+
+通过 npm 运行 DSH `0.4.0-rc.1` 时，Node.js 版本需符合 `^24.22.3 || >=26.13.1`。MoneyPal 的独立命令需要 Node.js 22.18 或更新版本。[DSH npm 包版本要求](https://registry.npmjs.org/@deepseek-ai%2Fdsh/0.4.0-rc.1)
 
 ```bash
 dsh plugin --profile web add dsh-moneypal

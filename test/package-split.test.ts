@@ -7,6 +7,15 @@ import { test } from "node:test";
 const workspacePackage = new URL("../../package.json", import.meta.url);
 const releaseRoot = fileURLToPath(new URL("../packages/", import.meta.url));
 
+const { generateMoneyPalPreset } = (await import(new URL("../../scripts/preset/generate.mjs", import.meta.url).href)) as {
+  generateMoneyPalPreset: (snapshotText: string, source: Record<string, string>) => string;
+};
+
+// 离线重建完整声明：仓库预设与发布包都必须与"官方快照 + 固定增量"的生成结果逐字节一致。
+// （本文件编译后在 dist/test/ 运行，仓库源码文件需从 ../../ 解析；dist/packages/ 为发布包内容。）
+const presetSource = JSON.parse(await readFile(new URL("../../scripts/preset/source.json", import.meta.url), "utf8")) as Record<string, string>;
+const rebuiltPreset = generateMoneyPalPreset(await readFile(new URL("../../scripts/preset/standard.patch.yml", import.meta.url), "utf8"), presetSource);
+
 test("根工作区不可发布且只生成 DSH npm 包", async () => {
   const root = JSON.parse(await readFile(workspacePackage, "utf8")) as { private?: boolean; scripts?: Record<string, string> };
   assert.equal(root.private, true);
@@ -49,24 +58,27 @@ test("发布包包含 MoneyPal 预设补丁并按 bundle 顺序注册", async ()
 
   const releaseManifest = await packageJson("dsh-moneypal") as { dsh?: { bundle?: { patch?: string[] } } };
   assert.deepEqual(releaseManifest.dsh?.bundle?.patch, expectedSubPatches);
-  const patch = await readFile(`${releaseRoot}/dsh-moneypal/presets/moneypal.patch.yml`, "utf8");
+
+  // 仓库预设与发布包预设都必须与离线重建逐字节一致：完整声明比较替代手工枚举插件列表。
+  const repoPreset = await readFile(new URL("../../packages/dsh-moneypal/presets/moneypal.patch.yml", import.meta.url), "utf8");
+  assert.equal(repoPreset, rebuiltPreset, "仓库预设必须与官方快照加固定增量的离线重建逐字节一致。");
+  const packagedPreset = await readFile(`${releaseRoot}/dsh-moneypal/presets/moneypal.patch.yml`, "utf8");
+  assert.equal(packagedPreset, rebuiltPreset, "发布包预设必须与仓库预设逐字节一致。");
+
+  // 提示词变量：预设只允许引用宿主注册的模板变量。
   const promptVariables = new Set(["provider", "model"]);
-  for (const reference of patch.matchAll(/\{\{([^{}]+)\}\}/gu)) {
+  for (const reference of packagedPreset.matchAll(/\{\{([^{}]+)\}\}/gu)) {
     assert.ok(promptVariables.has(reference[1] ?? ""), `MoneyPal 预设引用了宿主未注册的提示词变量：${reference[0]}。`);
   }
-  assert.match(patch, /id: preset-dsh-moneypal\n\s+name: '@deepseek-ai\/dsh-agent-preset'\n\s+config:\n\s+id: dsh-moneypal/u);
-  assert.match(patch, /name: MoneyPal\n\s+description: MoneyPal 财务工具与完整 DSH 标准能力\n\s+order: 10/u);
-  for (const id of ["persona", "agent-instructions", "tool-bash", "tool-pwsh", "tool-fs", "tool-fs-search", "tool-jobs", "skill-filesystem", "tool-skill", "command-goal", "tool-goal", "planning", "compaction", "delegation", "tool-ask-user", "tool-todo", "tool-web", "present", "tool-plugin-manager"]) {
-    assert.match(patch, new RegExp(`- id: ${id}(?:\\n|$)`, "u"), `MoneyPal 预设缺少 standard 插件 ${id}。`);
-  }
-  assert.match(patch, /isolate:\n\s+planMode: true/u);
-  assert.match(patch, /isolate:\n\s+compaction: true\n\s+toolResultPruner: true/u);
-  assert.match(patch, /isolate:\n\s+workflowEngine: true/u);
-  assert.match(patch, /disabled: !!js process\.platform === 'win32'/u);
-  assert.match(patch, /disabled: !!js process\.platform !== 'win32'/u);
-  assert.match(patch, /- id: dsh-moneypal-time-context\n\s+name: '@deepseek-ai\/dsh-time-context'\n\s+config:\n\s+timeZone: Asia\/Shanghai/u);
-  assert.match(patch, /- id: dsh-moneypal-readonly\n\s+name: 'dsh-moneypal\/dsh'/u);
-  assert.doesNotMatch(patch, /id: preset-standard\n/u);
+  // 预设身份：MoneyPal 声明自身的 ID、名称与排序，不覆盖宿主 standard。
+  assert.match(packagedPreset, /id: preset-dsh-moneypal\n\s+name: '@deepseek-ai\/dsh-agent-preset'\n\s+config:\n\s+id: dsh-moneypal/u);
+  assert.match(packagedPreset, /name: MoneyPal\n\s+description: MoneyPal 财务工具与完整 DSH 标准能力\n\s+order: 10/u);
+  assert.doesNotMatch(packagedPreset, /id: preset-standard\n/u);
+  // 时间上下文与财务插件各恰好一次。
+  assert.equal(packagedPreset.match(/- id: time-context\n/gu)?.length, 1, "时间上下文必须只注册一次。");
+  assert.match(packagedPreset, /- id: time-context\n\s+name: '@deepseek-ai\/dsh-time-context'\n\s+config:\n\s+timeZone: Asia\/Shanghai/u);
+  assert.equal(packagedPreset.match(/name: 'dsh-moneypal\/dsh'\n/gu)?.length, 1, "财务插件必须只注册一次。");
+  assert.match(packagedPreset, /- id: dsh-moneypal-readonly\n\s+name: 'dsh-moneypal\/dsh'/u);
 });
 
 test("发布包的根入口导出可调用的宿主装配契约", async () => {
